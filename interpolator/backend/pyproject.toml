@@ -1,1 +1,47 @@
-# Task 1 placeholder. Full project configuration will be added in Task 2.
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fivedreg" 
+version = "0.1.0"
+description = "5D regression interpolator backend for the C1 coursework."
+readme = ""
+requires-python = ">=3.10"
+
+license = { file = "LICENSE" }
+
+authors = [
+  { name = "C. Xu", email = "cx272@cam.ac.uk" },
+]
+
+keywords = ["interpolation", "regression", "5D", "data-intensive-science"]
+
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "License :: OSI Approved :: MIT License",
+]
+
+dependencies = [
+  "numpy>=1.26",
+  "scikit-learn>=1.4",
+  "torch>=2.0",
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "pydantic>=2.8",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest",
+  "black",
+  "ruff",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["fivedreg*"]
+
