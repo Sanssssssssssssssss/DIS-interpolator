@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 
 const BACKEND_URL =
   process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://127.0.0.1:8000";
@@ -105,12 +106,29 @@ export default function UploadPage() {
         {status && <p className="text-sm">{status}</p>}
 
         {response && (
-          <div className="mt-4 bg-slate-800 p-4 rounded-xl text-sm">
-            <h2 className="font-semibold mb-2">Server response</h2>
-            <pre className="whitespace-pre-wrap break-words text-xs">
-              {JSON.stringify(response, null, 2)}
-            </pre>
-          </div>
+          <>
+            <div className="mt-4 bg-slate-800 p-4 rounded-xl text-sm">
+              <h2 className="font-semibold mb-2">Server response</h2>
+              <pre className="whitespace-pre-wrap break-words text-xs">
+                {JSON.stringify(response, null, 2)}
+              </pre>
+            </div>
+
+            <div className="mt-3 flex gap-3">
+              <Link
+                href="/train"
+                className="px-3 py-2 rounded-lg bg-emerald-500 text-sm font-medium hover:bg-emerald-400"
+              >
+                Go to training
+              </Link>
+              <Link
+                href="/"
+                className="px-3 py-2 rounded-lg border border-slate-600 text-sm hover:bg-slate-800"
+              >
+                Back to home
+              </Link>
+            </div>
+          </>
         )}
       </div>
     </main>
