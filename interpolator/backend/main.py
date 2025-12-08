@@ -8,6 +8,8 @@ import numpy as np
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from sklearn.metrics import mean_squared_error
+from fastapi.middleware.cors import CORSMiddleware
+
 
 from fivedreg import (
     DataSplits,
@@ -21,6 +23,18 @@ app = FastAPI(
     description="FastAPI backend for 5D regression interpolation.",
     version="0.2.0",
 )
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 
 
 # =======================
