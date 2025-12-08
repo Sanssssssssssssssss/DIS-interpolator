@@ -79,29 +79,46 @@ export default function UploadPage() {
           onSubmit={handleSubmit}
           className="space-y-4 bg-slate-800 p-4 rounded-xl shadow"
         >
-          <input
-            type="file"
-            accept=".pkl,.npz"
-            onChange={handleFileChange}
-            className="block w-full text-sm text-slate-100"
-          />
+          {/* Custom file selection area */}
+          <div className="flex flex-col gap-2">
+            <span className="text-sm text-slate-200 font-medium">
+              Dataset file (.pkl or .npz)
+            </span>
 
-          {file && (
-            <p className="text-xs text-slate-300">
-              Selected:{" "}
-              <span className="font-mono">{file.name}</span> (
-              {(file.size / 1024).toFixed(1)} kB)
-            </p>
-          )}
+            <div className="flex items-center gap-3">
+              <label
+                htmlFor="datasetFile"
+                className="inline-flex items-center px-4 py-2 rounded-lg bg-slate-900 border border-slate-600 text-sm font-medium cursor-pointer hover:bg-slate-800"
+              >
+                Choose file
+              </label>
+
+              <span className="text-xs text-slate-300 truncate max-w-xs">
+                {file
+                  ? `${file.name} (${(file.size / 1024).toFixed(1)} kB)`
+                  : "No file selected"}
+              </span>
+            </div>
+
+            {/* True file input: Hidden but still clickable */}
+            <input
+              id="datasetFile"
+              type="file"
+              accept=".pkl,.npz"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+          </div>
 
           <button
             type="submit"
-            // disabled={isUploading || !file}
+            disabled={isUploading || !file}
             className="px-4 py-2 rounded-lg bg-emerald-500 disabled:bg-emerald-800 font-medium"
           >
             {isUploading ? "Uploading…" : "Upload"}
           </button>
         </form>
+
 
         {status && <p className="text-sm">{status}</p>}
 
