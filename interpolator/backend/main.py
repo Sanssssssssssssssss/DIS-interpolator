@@ -93,6 +93,7 @@ class PredictRequest(BaseModel):
 
 
 class PredictResponse(BaseModel):
+    status: str = "ok"
     predictions: List[float]
 
 

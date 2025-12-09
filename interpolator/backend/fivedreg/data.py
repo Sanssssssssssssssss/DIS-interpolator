@@ -52,8 +52,8 @@ def _extract_X_y(obj: Union[dict, tuple, list]) -> Tuple[np.ndarray, np.ndarray]
             X = obj["data"]
             y = obj["target"]
         else:
-            raise ValueError(
-                "Pickle dict must contain 'X'/'y' or 'data'/'target' keys."
+            raise KeyError(
+                "Dataset dict must contain both ('X','y') or ('data','target') keys."
             )
     elif isinstance(obj, (tuple, list)) and len(obj) == 2:
         X, y = obj

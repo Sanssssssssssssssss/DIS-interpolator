@@ -33,6 +33,9 @@ dependencies = [
   "fastapi>=0.115",
   "uvicorn[standard]>=0.30",
   "pydantic>=2.8",
+  "scikit-learn",
+  "pytest",
+  "httpx",
 ]
 
 [project.optional-dependencies]
@@ -42,7 +45,13 @@ dev = [
   "ruff",
 ]
 
+tests = [
+  "pytest",
+  "numpy",
+]
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["fivedreg*"]
+
 

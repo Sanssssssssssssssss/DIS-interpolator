@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable, Optional, Sequence, Union
+from typing import Iterable, Optional, Sequence, Union, List
 
 import numpy as np
 import torch
@@ -115,7 +115,7 @@ class MLPRegressor(nn.Module):
         *,
         epochs: Optional[int] = None,
         lr: Optional[float] = None,
-    ) -> "MLPRegressor":
+    ) -> list[float]:
         """
         Train the model on (X, y).
 
@@ -132,8 +132,8 @@ class MLPRegressor(nn.Module):
 
         Returns
         -------
-        self : MLPRegressor
-            Fitted model (to allow chaining).
+        history : list[float]
+            Per-epoch training loss (MSE) history.
         """
         self.train()
 
@@ -150,6 +150,7 @@ class MLPRegressor(nn.Module):
         criterion = nn.MSELoss()
 
         start_time = time.perf_counter()
+        history: list[float] = []      # store per-epoch loss
 
         for epoch in range(1, max_epochs + 1):
             epoch_loss = 0.0
@@ -166,17 +167,20 @@ class MLPRegressor(nn.Module):
                 num_batches += 1
 
             avg_loss = epoch_loss / max(num_batches, 1)
+            history.append(avg_loss)   # put avg loss
 
-            if self.config.verbose and (epoch == 1 or epoch % 20 == 0 or epoch == max_epochs):
+            if self.config.verbose and (
+                epoch == 1 or epoch % 20 == 0 or epoch == max_epochs
+            ):
                 elapsed = time.perf_counter() - start_time
                 print(
                     f"[Epoch {epoch:03d}/{max_epochs}] "
                     f"loss = {avg_loss:.4f} | elapsed = {elapsed:.1f}s"
                 )
 
-
         self._fitted = True
-        return self
+        return history                   # return history
+
 
     @torch.no_grad()
     def predict(self, X: ArrayLike) -> np.ndarray:
