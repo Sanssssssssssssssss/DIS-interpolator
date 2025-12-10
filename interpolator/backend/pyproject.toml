@@ -36,6 +36,7 @@ dependencies = [
   "scikit-learn",
   "pytest",
   "httpx",
+  "psutil",
 ]
 
 [project.optional-dependencies]
