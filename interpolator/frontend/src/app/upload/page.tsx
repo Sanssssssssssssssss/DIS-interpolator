@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { StepHeader } from "../components/StepHeader";
 
 const BACKEND_URL =
   process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://127.0.0.1:8000";
@@ -11,6 +12,12 @@ export default function UploadPage() {
   const [status, setStatus] = useState<string | null>(null);
   const [response, setResponse] = useState<any | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+
+  // page fade-in animation
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0] ?? null;
@@ -64,10 +71,18 @@ export default function UploadPage() {
     }
   }
 
+  const mainClass =
+    "min-h-screen flex flex-col items-center bg-slate-900 text-slate-100 px-4 py-8 " +
+    "transition-all duration-300 ease-out transform " +
+    (mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3");
+
   return (
-    <main className="min-h-screen flex flex-col items-center bg-slate-900 text-slate-100 px-4 py-8">
+    <main className={mainClass}>
       <div className="w-full max-w-2xl space-y-6">
-        <h1 className="text-3xl font-semibold">Upload dataset</h1>
+        {/* Step instruction：currently Step 1 */}
+        <StepHeader currentStep={1} />
+
+        <h1 className="text-3xl font-semibold mt-4">Upload dataset</h1>
 
         <p className="text-sm text-slate-300">
           Choose a <code>.pkl</code> dataset (as clarified by the lecturer). For
@@ -118,7 +133,6 @@ export default function UploadPage() {
             {isUploading ? "Uploading…" : "Upload"}
           </button>
         </form>
-
 
         {status && <p className="text-sm">{status}</p>}
 

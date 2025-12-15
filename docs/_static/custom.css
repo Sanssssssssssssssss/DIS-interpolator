@@ -1,0 +1,62 @@
+/* --- Cleaner layout for Sphinx Python API pages --- */
+
+dl.py.class {
+  margin-top: 2.5em;
+  padding-top: 1em;
+  border-top: 1px solid #c8c0bf46;
+}
+
+dl.py.function,
+dl.py.method {
+  margin-top: 1.8em;
+  padding-top: 0.6em;
+  border-top: none;
+}
+
+/* class  */
+dl.py.class > dt {
+  font-size: 1.3em;
+  font-weight: 700;
+}
+
+/* function / method */
+dl.py.function > dt,
+dl.py.method > dt {
+  font-size: 1.05em;
+  font-weight: 600;
+}
+
+/* ----- parameters ----- */
+
+/* “Parameters: / Returns: / Attributes:”*/
+dl.field-list > dt {
+  font-size: 1.08em;      
+  font-weight: 650;       
+  font-family: inherit;  
+  margin-bottom: 0.35em;
+}
+
+/* field  */
+dl.field-list > dd {
+  margin-left: 0;     
+}
+
+dl.field-list > dd > ul.simple > li {
+  margin-bottom: 0.2em;
+}
+
+dl.field-list > dd > ul.simple > li > strong {
+  font-weight: 600;
+}
+
+dl.py.attribute {
+  border: none;
+  padding-top: 0;
+  margin-top: 0.6em;
+  margin-bottom: 0.6em;
+}
+
+dl.py.class > dd > p {
+  margin-top: 0.5em;
+}
+

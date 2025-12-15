@@ -1,0 +1,7 @@
+# Core backend package (installs all Python runtime dependencies)
+-e interpolator/backend
+
+# Optional: documentation extras (Sphinx etc.) – install separately if needed.
+# For docs only, you can instead run:
+#   pip install interpolator-backend[docs]
+# or use docs/requirements.txt inside interpolator/backend/docs.

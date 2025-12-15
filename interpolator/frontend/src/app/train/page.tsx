@@ -1,7 +1,9 @@
+// src/app/train/page.tsx
 "use client";
 
-import React, { useState, FormEvent } from "react";
+import React, { useState, useEffect, FormEvent } from "react";
 import Link from "next/link";
+import { StepHeader } from "../components/StepHeader";
 
 type TrainConfig = {
   hidden_dims: number[];
@@ -45,6 +47,12 @@ export default function TrainPage() {
   const [error, setError] = useState<string | null>(null);
   const [response, setResponse] = useState<TrainResponse | null>(null);
 
+  // page fade-in
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
@@ -53,7 +61,7 @@ export default function TrainPage() {
     setError(null);
     setResponse(null);
 
-    // transfer string "64,32,16" to [64,32,16]
+    // parse "64,32,16" -> [64, 32, 16]
     let hiddenDims: number[];
     try {
       hiddenDims = hiddenDimsText
@@ -82,9 +90,7 @@ export default function TrainPage() {
 
       const res = await fetch(`${BACKEND_URL}/train`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
 
@@ -106,10 +112,17 @@ export default function TrainPage() {
     }
   };
 
+  const mainClass =
+    "min-h-screen bg-slate-950 text-slate-50 transition-all duration-300 ease-out transform " +
+    (mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3");
+
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-50">
+    <main className={mainClass}>
       <div className="max-w-4xl mx-auto px-6 py-10">
-        <h1 className="text-4xl font-bold mb-2">Train model</h1>
+        {/* 步骤条：Step 2 */}
+        <StepHeader currentStep={2} />
+
+        <h1 className="text-4xl font-bold mb-2 mt-4">Train model</h1>
         <p className="text-slate-300 mb-8">
           Configure the MLP hyperparameters and start training on the uploaded
           5D dataset.
@@ -188,7 +201,6 @@ export default function TrainPage() {
           </button>
         </form>
 
-        {/* status / error / responce */}
         <div className="mt-6 space-y-3">
           {message && (
             <p className="text-sm text-emerald-400 font-medium">{message}</p>
@@ -198,50 +210,48 @@ export default function TrainPage() {
           )}
 
           {response && (
-  <div className="mt-2 bg-slate-900 border border-slate-800 rounded-2xl p-4">
-    <h2 className="text-lg font-semibold mb-2">Training summary</h2>
-    <p className="text-sm text-slate-300 mb-2">
-      Samples: {response.n_samples} (train {response.n_train}, val{" "}
-      {response.n_val}, test {response.n_test})
-    </p>
-    <p className="text-sm text-slate-300 mb-2">
-      Train RMSE:{" "}
-      <span className="font-mono">
-        {response.train_rmse.toFixed(6)}
-      </span>{" "}
-      · Val RMSE:{" "}
-      <span className="font-mono">
-        {response.val_rmse.toFixed(6)}
-      </span>
-    </p>
+            <div className="mt-2 bg-slate-900 border border-slate-800 rounded-2xl p-4">
+              <h2 className="text-lg font-semibold mb-2">Training summary</h2>
+              <p className="text-sm text-slate-300 mb-2">
+                Samples: {response.n_samples} (train {response.n_train}, val{" "}
+                {response.n_val}, test {response.n_test})
+              </p>
+              <p className="text-sm text-slate-300 mb-2">
+                Train RMSE:{" "}
+                <span className="font-mono">
+                  {response.train_rmse.toFixed(6)}
+                </span>{" "}
+                · Val RMSE:{" "}
+                <span className="font-mono">
+                  {response.val_rmse.toFixed(6)}
+                </span>
+              </p>
 
-    <details className="mt-3">
-      <summary className="cursor-pointer text-sm text-slate-300">
-        Raw server response
-      </summary>
-      <pre className="mt-2 text-xs bg-slate-950 rounded-lg p-3 overflow-x-auto">
-        {JSON.stringify(response, null, 2)}
-      </pre>
-    </details>
+              <details className="mt-3">
+                <summary className="cursor-pointer text-sm text-slate-300">
+                  Raw server response
+                </summary>
+                <pre className="mt-2 text-xs bg-slate-950 rounded-lg p-3 overflow-x-auto">
+                  {JSON.stringify(response, null, 2)}
+                </pre>
+              </details>
 
-    {/* go to predict or go to home */}
-    <div className="mt-3 flex gap-3">
-      <Link
-        href="/predict"
-        className="px-3 py-2 rounded-lg bg-emerald-500 text-sm font-medium hover:bg-emerald-400"
-      >
-        Go to predict
-      </Link>
-      <Link
-        href="/"
-        className="px-3 py-2 rounded-lg border border-slate-600 text-sm hover:bg-slate-800"
-      >
-        Back to home
-      </Link>
-    </div>
-  </div>
-)}
-
+              <div className="mt-3 flex gap-3">
+                <Link
+                  href="/predict"
+                  className="px-3 py-2 rounded-lg bg-emerald-500 text-sm font-medium hover:bg-emerald-400"
+                >
+                  Go to predict
+                </Link>
+                <Link
+                  href="/"
+                  className="px-3 py-2 rounded-lg border border-slate-600 text-sm hover:bg-slate-800"
+                >
+                  Back to home
+                </Link>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </main>

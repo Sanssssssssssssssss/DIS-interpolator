@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { StepHeader } from "../components/StepHeader";
 
 const BACKEND_URL =
   process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://127.0.0.1:8000";
@@ -20,11 +21,13 @@ export default function PredictPage() {
   const [predictions, setPredictions] = useState<number[] | null>(null);
   const [rawResponse, setRawResponse] = useState<any | null>(null);
 
-  function handleChange(
-    rowIdx: number,
-    colIdx: number,
-    value: string
-  ): void {
+  // page fade-in animation
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  function handleChange(rowIdx: number, colIdx: number, value: string): void {
     setRows((prev) => {
       const copy = prev.map((r) => [...r]) as InputRow[];
       copy[rowIdx][colIdx] = value;
@@ -40,7 +43,9 @@ export default function PredictPage() {
   }
 
   function handleRemoveRow(index: number): void {
-    setRows((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== index) : prev));
+    setRows((prev) =>
+      prev.length > 1 ? prev.filter((_, i) => i !== index) : prev
+    );
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -107,16 +112,24 @@ export default function PredictPage() {
     }
   }
 
+  const mainClass =
+    "min-h-screen flex flex-col items-center bg-slate-900 text-slate-100 px-4 py-8 " +
+    "transition-all duration-300 ease-out transform " +
+    (mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3");
+
   return (
-    <main className="min-h-screen flex flex-col items-center bg-slate-900 text-slate-100 px-4 py-8">
+    <main className={mainClass}>
       <div className="w-full max-w-3xl space-y-6">
+        {/* Step instruction：current Step 3 */}
+        <StepHeader currentStep={3} />
+
         {/* Top Header and Description */}
-        <header className="space-y-2">
-          <h1 className="text-3xl font-semibold">Predict</h1>
+        <header className="space-y-2 mt-4">
+          <h1 className="text-3xl font-semibold">Make predictions</h1>
           <p className="text-sm text-slate-300">
-            Enter one or more 5D input vectors. Each row corresponds to a vector{" "}
-            <code>(x₁, x₂, x₃, x₄, x₅)</code>. The backend will return one
-            prediction per row using the model trained via <code>/train</code>.
+            Enter one or more 5D input vectors. Each row corresponds to a
+            vector <code>(x₁, x₂, x₃, x₄, x₅)</code>. The backend will return
+            one prediction per row using the model trained via <code>/train</code>.
           </p>
         </header>
 
@@ -201,9 +214,7 @@ export default function PredictPage() {
               <table className="w-full text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-slate-700">
-                    <th className="py-1 pr-2 text-left text-slate-300">
-                      #
-                    </th>
+                    <th className="py-1 pr-2 text-left text-slate-300">#</th>
                     <th className="py-1 px-2 text-left text-slate-300">
                       Input vector (x₁,…,x₅)
                     </th>
@@ -215,9 +226,7 @@ export default function PredictPage() {
                 <tbody>
                   {predictions.map((y, i) => (
                     <tr key={i} className="border-b border-slate-800">
-                      <td className="py-1 pr-2 text-slate-400">
-                        {i + 1}
-                      </td>
+                      <td className="py-1 pr-2 text-slate-400">{i + 1}</td>
                       <td className="py-1 px-2 font-mono text-slate-100">
                         {rows[i]
                           .map((v) =>
@@ -248,7 +257,7 @@ export default function PredictPage() {
           </details>
         )}
 
-        {/* buttom of naviagtions */}
+        {/* bottom navigations */}
         <div className="mt-6 flex flex-wrap gap-3">
           <Link
             href="/train"

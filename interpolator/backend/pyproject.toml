@@ -51,6 +51,12 @@ tests = [
   "numpy",
 ]
 
+docs = [
+    "sphinx",
+    "sphinx-rtd-theme",
+    "myst-parser",
+]
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["fivedreg*"]
