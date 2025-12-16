@@ -6,12 +6,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
     <title>Performance and Profiling &#8212; cx272 C1 Interpolator 0.1.0 documentation</title>
-    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=4f649999" />
-    <link rel="stylesheet" type="text/css" href="_static/alabaster.css?v=cb25574f" />
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=5ecbeea2" />
+    <link rel="stylesheet" type="text/css" href="_static/basic.css?v=b08954a9" />
+    <link rel="stylesheet" type="text/css" href="_static/alabaster.css?v=27fed22d" />
     <link rel="stylesheet" type="text/css" href="_static/custom.css?v=55a522e9" />
     <script src="_static/documentation_options.js?v=01f34227"></script>
-    <script src="_static/doctools.js?v=888ff710"></script>
-    <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
     <link rel="next" title="API reference" href="api_reference.html" />
@@ -19,8 +20,9 @@
    
   <link rel="stylesheet" href="_static/custom.css" type="text/css" />
   
+
   
-  <meta name="viewport" content="width=device-width, initial-scale=0.9, maximum-scale=0.9" />
+  
 
   </head><body>
   
@@ -34,203 +36,179 @@
             
   <section id="performance-and-profiling">
 <h1>Performance and Profiling<a class="headerlink" href="#performance-and-profiling" title="Link to this heading">¶</a></h1>
-<section id="overview">
-<h2>Overview<a class="headerlink" href="#overview" title="Link to this heading">¶</a></h2>
+<section id="purpose-and-scope">
+<h2>Purpose and scope<a class="headerlink" href="#purpose-and-scope" title="Link to this heading">¶</a></h2>
 <p>This section analyses the performance characteristics of the 5D regression
-pipeline implemented in this coursework. The goal is not just to report
-benchmark numbers, but to explain why the system behaves as observed.</p>
-<p>We focus on four aspects:</p>
+pipeline implemented in this coursework. Rather than merely reporting benchmark
+numbers, the goal is to understand <strong>how and why</strong> the system behaves as
+observed, and what this implies for practical use.</p>
+<p>The analysis focuses on four questions:</p>
 <ul class="simple">
-<li><p>training-time scaling with dataset size</p></li>
-<li><p>prediction latency</p></li>
-<li><p>process-level memory usage (RSS)</p></li>
-<li><p>regression accuracy and generalisation</p></li>
+<li><p>how training time scales with dataset size,</p></li>
+<li><p>whether prediction latency supports interactive usage,</p></li>
+<li><p>how process-level memory usage behaves as data size increases,</p></li>
+<li><p>how regression accuracy and generalisation improve with more data.</p></li>
 </ul>
-<p>All benchmarks are executed offline using the script
-<code class="docutils literal notranslate"><span class="pre">interpolator/backend/benchmark_perf.py</span></code>. The FastAPI service does not need
-to be running during these experiments.</p>
+<p>All benchmarks are executed <strong>offline</strong> using
+<code class="docutils literal notranslate"><span class="pre">interpolator/backend/benchmark_perf.py</span></code>. The FastAPI service and frontend are
+not running during these experiments.</p>
 </section>
-<section id="benchmark-setup">
-<h2>Benchmark setup<a class="headerlink" href="#benchmark-setup" title="Link to this heading">¶</a></h2>
-<p>The benchmark script evaluates the model on several dataset sizes created by
-subsampling and duplicating the coursework dataset. For all results reported
-below, the configuration is:</p>
+<section id="experimental-methodology">
+<h2>Experimental methodology<a class="headerlink" href="#experimental-methodology" title="Link to this heading">¶</a></h2>
+<section id="metrics">
+<h3>Metrics<a class="headerlink" href="#metrics" title="Link to this heading">¶</a></h3>
+<p>The following metrics are recorded:</p>
 <ul class="simple">
-<li><p>Dataset sizes: approximately <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">=</span> <span class="pre">1000</span></code>, <code class="docutils literal notranslate"><span class="pre">5000</span></code>, <code class="docutils literal notranslate"><span class="pre">10000</span></code> samples</p></li>
-<li><p>Network architecture: hidden layers <code class="docutils literal notranslate"><span class="pre">[64,</span> <span class="pre">32,</span> <span class="pre">16]</span></code></p></li>
-<li><p>Optimiser: Adam with learning rate <code class="docutils literal notranslate"><span class="pre">1e-3</span></code></p></li>
-<li><p>Max epochs: <code class="docutils literal notranslate"><span class="pre">100</span></code></p></li>
-<li><p>Batch size: <code class="docutils literal notranslate"><span class="pre">128</span></code></p></li>
+<li><p><strong>Training time</strong>: wall-clock time for the full training run and average
+time per epoch.</p></li>
+<li><p><strong>Prediction latency</strong>: wall-clock time to predict on the test split and
+average per-sample latency.</p></li>
+<li><p><strong>Memory usage</strong>: change in resident set size (RSS) at the process level.</p></li>
+<li><p><strong>Accuracy</strong>: RMSE and R² evaluated on the test split.</p></li>
 </ul>
-<p>For each dataset size the script:</p>
-<ol class="arabic simple">
-<li><p>Measures wall-clock <strong>training time</strong> and per-epoch time.</p></li>
-<li><p>Measures <strong>prediction time</strong> on the test split and per-sample latency.</p></li>
-<li><p>Computes <strong>RMSE</strong> on train/validation/test and <strong>R²</strong> on the test set.</p></li>
-<li><p>Records the change in <strong>RSS memory usage</strong> during training and prediction.</p></li>
-</ol>
+<p>All timing measurements use <code class="docutils literal notranslate"><span class="pre">time.perf_counter</span></code>. Results are reported as
+<strong>mean ± standard deviation</strong> over repeated runs.</p>
 </section>
-<section id="numerical-results">
-<h2>Numerical results<a class="headerlink" href="#numerical-results" title="Link to this heading">¶</a></h2>
-<p>A compact summary of the main metrics is shown below.</p>
+<section id="experimental-design">
+<h3>Experimental design<a class="headerlink" href="#experimental-design" title="Link to this heading">¶</a></h3>
+<p>A sweep over dataset size is performed from <strong>N = 1000</strong> to <strong>N = 15000</strong> in
+steps of 1000. Larger datasets are constructed by subsampling and duplicating
+the original coursework dataset using a fixed random seed.</p>
+<p>The model configuration is fixed throughout:</p>
+<ul class="simple">
+<li><p>network architecture: hidden layers <code class="docutils literal notranslate"><span class="pre">[64,</span> <span class="pre">32,</span> <span class="pre">16]</span></code>,</p></li>
+<li><p>optimiser: Adam with learning rate <code class="docutils literal notranslate"><span class="pre">1e-3</span></code>,</p></li>
+<li><p>batch size: <code class="docutils literal notranslate"><span class="pre">128</span></code>,</p></li>
+<li><p>maximum epochs: <code class="docutils literal notranslate"><span class="pre">100</span></code>,</p></li>
+<li><p>device: CPU.</p></li>
+</ul>
+<p>Each dataset size is benchmarked over 5 repeats. For clarity in the main text,
+results for <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">=</span> <span class="pre">1000,</span> <span class="pre">5000,</span> <span class="pre">10000</span></code> are highlighted, while the full sweep is
+used to generate scaling plots.</p>
+</section>
+</section>
+<section id="results">
+<h2>Results<a class="headerlink" href="#results" title="Link to this heading">¶</a></h2>
+<section id="training-time-scaling">
+<h3>Training-time scaling<a class="headerlink" href="#training-time-scaling" title="Link to this heading">¶</a></h3>
+<figure class="align-default">
+<a class="reference internal image-reference" href="_images/train_time_scaling.png"><img alt="Training time scaling with dataset size" src="_images/train_time_scaling.png" style="width: 80%;" />
+</a>
+</figure>
+<p>Training time increases approximately linearly with dataset size across the
+full sweep. When normalised by the number of epochs, the time per epoch also
+grows smoothly with N, indicating that the dominant cost scales with the number
+of samples processed per epoch.</p>
+<p>A compact numerical summary for representative dataset sizes is shown below.</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Dataset size (N)</p></th>
 <th class="head"><p>Train time (s)</p></th>
 <th class="head"><p>Time / epoch (ms)</p></th>
-<th class="head"><p>Pred time (ms)</p></th>
-<th class="head"><p>Time / sample (µs)</p></th>
+<th class="head"><p>Prediction time (ms)</p></th>
 <th class="head"><p>Test RMSE</p></th>
 <th class="head"><p>R² (test)</p></th>
-<th class="head"><p>Δmem train (MB)</p></th>
 </tr>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>1000</p></td>
-<td><p>12.9</p></td>
-<td><p>128.9</p></td>
-<td><p>3.7</p></td>
-<td><p>37</p></td>
-<td><p>0.121</p></td>
-<td><p>0.96</p></td>
-<td><p>109</p></td>
+<td><p>0.63 ± 0.02</p></td>
+<td><p>6.3 ± 0.2</p></td>
+<td><p>0.38 ± 0.01</p></td>
+<td><p>0.136 ± 0.022</p></td>
+<td><p>0.93 ± 0.03</p></td>
 </tr>
 <tr class="row-odd"><td><p>5000</p></td>
-<td><p>6.3</p></td>
-<td><p>63</p></td>
-<td><p>0.3</p></td>
-<td><p>0.6</p></td>
-<td><p>0.056</p></td>
-<td><p>0.99</p></td>
-<td><p>0.6</p></td>
+<td><p>2.92 ± 0.07</p></td>
+<td><p>29.2 ± 0.7</p></td>
+<td><p>0.45 ± 0.01</p></td>
+<td><p>0.055 ± 0.007</p></td>
+<td><p>0.989 ± 0.003</p></td>
 </tr>
 <tr class="row-even"><td><p>10000</p></td>
-<td><p>13.3</p></td>
-<td><p>133</p></td>
-<td><p>0.4</p></td>
-<td><p>0.4</p></td>
-<td><p>0.041</p></td>
-<td><p>0.99</p></td>
-<td><p>0.7</p></td>
+<td><p>5.78 ± 0.12</p></td>
+<td><p>57.8 ± 1.2</p></td>
+<td><p>0.57 ± 0.06</p></td>
+<td><p>0.037 ± 0.005</p></td>
+<td><p>0.995 ± 0.001</p></td>
 </tr>
 </tbody>
 </table>
-<p>For completeness, the raw console output of the benchmark is:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>=== Benchmark for N = 1000 ===
-Samples:  1000 | params:   3009 | train:  12.9s (128.9 ms/epoch) | pred:  3.7 ms ( 37 µs/sample)
-  RMSE -&gt; train: 0.087, val: 0.112, test: 0.121, R²(test): 0.96
-  Δmem -&gt; train: 109 MB, pred: 0 MB
-
-=== Benchmark for N = 5000 ===
-Samples:  5000 | params:   3009 | train:   6.3s ( 63 ms/epoch)  | pred:  0.3 ms ( 0.6 µs/sample)
-  RMSE -&gt; train: 0.053, val: 0.058, test: 0.056, R²(test): 0.99
-  Δmem -&gt; train: 0.6 MB, pred: 0 MB
-
-=== Benchmark for N = 10000 ===
-Samples: 10000 | params:   3009 | train:  13.3s (133 ms/epoch)  | pred:  0.4 ms ( 0.4 µs/sample)
-  RMSE -&gt; train: 0.036, val: 0.041, test: 0.041, R²(test): 0.99
-  Δmem -&gt; train: 0.7 MB, pred: 0 MB
-</pre></div>
-</div>
 </section>
+<section id="prediction-latency">
+<h3>Prediction latency<a class="headerlink" href="#prediction-latency" title="Link to this heading">¶</a></h3>
+<p>Prediction latency is consistently sub-millisecond across all tested dataset
+sizes. Small fluctuations between runs are dominated by OS scheduling noise
+rather than algorithmic effects.</p>
+<p>This behaviour is expected: inference consists of a forward pass through the
+trained network, whose cost depends on model size and batch size rather than
+the size of the training dataset. These results support interactive use of the
+<em>Predict</em> page in the frontend.</p>
+</section>
+<section id="accuracy-scaling-and-generalisation">
+<h3>Accuracy scaling and generalisation<a class="headerlink" href="#accuracy-scaling-and-generalisation" title="Link to this heading">¶</a></h3>
+<figure class="align-default">
+<a class="reference internal image-reference" href="_images/accuracy_scaling.png"><img alt="Accuracy scaling with dataset size" src="_images/accuracy_scaling.png" style="width: 80%;" />
+</a>
+</figure>
+<p>Test RMSE decreases rapidly as dataset size increases and then gradually
+saturates, while test R² approaches 1 for larger N. This trend is consistent
+across repeated runs.</p>
+<p>The sharp improvements at small N reflect variance reduction as more data
+become available. At larger dataset sizes, remaining error is increasingly
+dominated by model bias and irreducible noise, leading to diminishing returns.</p>
+</section>
+</section>
+<section id="interpretation">
+<h2>Interpretation<a class="headerlink" href="#interpretation" title="Link to this heading">¶</a></h2>
 <section id="training-time-behaviour">
-<h2>Training-time behaviour<a class="headerlink" href="#training-time-behaviour" title="Link to this heading">¶</a></h2>
-<section id="observed-scaling">
-<h3>Observed scaling<a class="headerlink" href="#observed-scaling" title="Link to this heading">¶</a></h3>
-<p>Training time grows with dataset size, but not in a perfectly linear fashion:</p>
-<ul class="simple">
-<li><p>going from <strong>N = 1000 → 5000</strong> increases the number of samples by 5×, while
-training time decreases from 12.9 s to 6.3 s;</p></li>
-<li><p>going from <strong>N = 5000 → 10000</strong> (2× more data) increases training time from
-6.3 s to 13.3 s (roughly 2.1×).</p></li>
-</ul>
-<p>The per-epoch cost scales much more regularly: about 129 ms/epoch at
-N = 1000 and 133 ms/epoch at N = 10000. The apparent anomalies in total
-training time are therefore dominated by one-off overheads and measurement
-noise for small N.</p>
+<h3>Training-time behaviour<a class="headerlink" href="#training-time-behaviour" title="Link to this heading">¶</a></h3>
+<p>The near-linear scaling of training time with dataset size follows directly
+from the fixed model architecture and batch size: each training epoch processes
+O(N) samples, and the cost of forward and backward passes dominates for larger
+datasets.</p>
+<p>Minor deviations from perfect linearity are attributable to Python overhead,
+BLAS scheduling, and cache effects, but these are small relative to the overall
+trend.</p>
 </section>
-<section id="underlying-causes">
-<h3>Underlying causes<a class="headerlink" href="#underlying-causes" title="Link to this heading">¶</a></h3>
-<p>Training time consists of:</p>
-<ul class="simple">
-<li><p>fixed overheads (data loading, initialisation, Python set-up),</p></li>
-<li><p>mildly scaling work (splitting and standardising the data),</p></li>
-<li><p>fully scaling work (forward and backward passes per batch).</p></li>
-</ul>
-<p>For <strong>small N</strong>, fixed overheads and warm-up effects (e.g. importing libraries,
-allocating CUDA/BLAS resources even when running on CPU) represent a large share
-of the total time, which explains why N = 1000 looks disproportionately slow.</p>
-<p>For <strong>larger N</strong>, the time is dominated by the actual optimisation work and
-scales roughly with the number of epochs and samples, as reflected by the
-stable ms/epoch values.</p>
+<section id="memory-usage">
+<h3>Memory usage<a class="headerlink" href="#memory-usage" title="Link to this heading">¶</a></h3>
+<p>The measured change in RSS during training remains small and does not grow
+linearly with dataset size. This suggests that memory usage is dominated by
+fixed allocations rather than data-dependent growth, and no evidence of memory
+leakage is observed.</p>
 </section>
 <section id="practical-implications">
 <h3>Practical implications<a class="headerlink" href="#practical-implications" title="Link to this heading">¶</a></h3>
-<p>For the dataset sizes relevant to this coursework, training completes within
-seconds to tens of seconds, which is compatible with interactive use through
-the frontend. For substantially larger datasets, training would become the main
-bottleneck and could require reduced epochs, lighter models, or hardware
-acceleration.</p>
+<p>For the dataset sizes relevant to this coursework, training completes within a
+few seconds, while inference latency is effectively instantaneous. The system
+therefore supports interactive use while benefiting from improved accuracy as
+more data become available.</p>
 </section>
 </section>
-<section id="prediction-time-behaviour">
-<h2>Prediction-time behaviour<a class="headerlink" href="#prediction-time-behaviour" title="Link to this heading">¶</a></h2>
-<p>Prediction latency is essentially negligible compared to training time:</p>
+<section id="limitations">
+<h2>Limitations<a class="headerlink" href="#limitations" title="Link to this heading">¶</a></h2>
+<p>Several factors should be considered when interpreting these results:</p>
 <ul class="simple">
-<li><p>N = 1000: 3.7 ms total (37 µs/sample)</p></li>
-<li><p>N = 5000: 0.3 ms total (0.6 µs/sample)</p></li>
-<li><p>N = 10000: 0.4 ms total (0.4 µs/sample)</p></li>
+<li><p>timing measurements are subject to OS scheduling and numerical library
+behaviour on shared CPU resources,</p></li>
+<li><p>larger datasets are constructed by duplicating samples, which does not fully
+replicate the statistical properties of genuinely new data,</p></li>
+<li><p>RSS-based memory measurements do not capture short-lived peak allocations.</p></li>
 </ul>
-<p>The small variations between runs are dominated by OS scheduling noise rather
-than true algorithmic differences. In all cases, latency is well below the
-threshold of human perception for individual requests, which justifies the
-“instant response” behaviour of the <em>Predict</em> page.</p>
-</section>
-<section id="memory-usage-rss">
-<h2>Memory usage (RSS)<a class="headerlink" href="#memory-usage-rss" title="Link to this heading">¶</a></h2>
-<p>The measured change in resident set size (Δmem) during training is:</p>
-<ul class="simple">
-<li><p>109 MB for N = 1000</p></li>
-<li><p>~0.6–0.7 MB for N = 5000 and N = 10000</p></li>
-</ul>
-<p>The relatively large value at N = 1000 reflects process start-up and allocator
-warm-up, whereas the larger datasets are measured after most libraries and
-buffers are already initialised. Crucially, there is <strong>no sign of linear growth</strong>
-with N in the steady state.</p>
-<p>These results suggest that:</p>
-<ul class="simple">
-<li><p>the model and data structures are compact,</p></li>
-<li><p>the pipeline does not leak memory across runs,</p></li>
-<li><p>the system is safe to run inside a container with modest memory limits.</p></li>
-</ul>
-</section>
-<section id="accuracy-and-generalisation">
-<h2>Accuracy and generalisation<a class="headerlink" href="#accuracy-and-generalisation" title="Link to this heading">¶</a></h2>
-<p>Accuracy improves with dataset size, as expected:</p>
-<ul class="simple">
-<li><p><strong>RMSE (test)</strong> decreases from 0.121 (N = 1000) to 0.056 (N = 5000), and
-further to 0.041 (N = 10000);</p></li>
-<li><p><strong>R² (test)</strong> increases from 0.96 to 0.99.</p></li>
-</ul>
-<p>The large gain between 1000 and 5000 samples indicates a substantial reduction
-in variance: with more data, the model becomes less sensitive to the exact
-training split. The smaller improvement between 5000 and 10000 samples suggests
-that remaining error is mainly due to model bias and irreducible noise rather
-than lack of data.</p>
-<p>Overall, the chosen architecture appears well matched to the difficulty of the
-task: it achieves high R² even on the smallest dataset and approaches
-near-perfect fit for larger N, without obvious instability or overfitting.</p>
+<p>Despite these limitations, the observed trends are consistent and robust across
+repeated runs.</p>
 </section>
 <section id="reproducibility">
 <h2>Reproducibility<a class="headerlink" href="#reproducibility" title="Link to this heading">¶</a></h2>
-<p>The benchmark script writes its results to disk (JSON/CSV and optional plots) so
-that the numbers in this section can be regenerated. The entire experiment can
-be repeated by running:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>interpolator/backend/benchmark_perf.py
+<p>All results in this section can be reproduced by rerunning the benchmark script.
+The full sweep used to generate the scaling plots can be executed as:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>interpolator/backend/benchmark_perf.py<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--quiet<span class="w"> </span>--repeats<span class="w"> </span><span class="m">5</span><span class="w"> </span>--min-n<span class="w"> </span><span class="m">1000</span><span class="w"> </span>--max-n<span class="w"> </span><span class="m">15000</span><span class="w"> </span>--step<span class="w"> </span><span class="m">1000</span>
 </pre></div>
 </div>
-<p>from the repository root. Using the same seed and configuration should reproduce
-results very close to those reported here.</p>
+<p>The script writes machine-readable artifacts (CSV/JSON) and plots to disk, so
+that the reported tables and figures can be regenerated consistently.</p>
 </section>
 </section>
 
@@ -239,7 +217,7 @@ results very close to those reported here.</p>
           
         </div>
       </div>
-      <div class="sphinxsidebar" role="navigation" aria-label="main navigation">
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
         <div class="sphinxsidebarwrapper">
 <h1 class="logo"><a href="index.html">cx272 C1 Interpolator</a></h1>
 
@@ -250,20 +228,27 @@ results very close to those reported here.</p>
 
 
 
-<h3>Navigation</h3>
+
+<search id="searchbox" style="display: none" role="search">
+    <div class="searchformwrapper">
+    <form class="search" action="search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Search"/>
+      <input type="submit" value="Go" />
+    </form>
+    </div>
+</search>
+<script>document.getElementById('searchbox').style.display = "block"</script><h3>Navigation</h3>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quickstart</a></li>
 <li class="toctree-l1"><a class="reference internal" href="installation_deployment.html">Installation and Deployment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="user_guide.html">User Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tests.html">Tests</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Performance and Profiling</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="#overview">Overview</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#benchmark-setup">Benchmark setup</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#numerical-results">Numerical results</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#training-time-behaviour">Training-time behaviour</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#prediction-time-behaviour">Prediction-time behaviour</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#memory-usage-rss">Memory usage (RSS)</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#accuracy-and-generalisation">Accuracy and generalisation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#purpose-and-scope">Purpose and scope</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#experimental-methodology">Experimental methodology</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#results">Results</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#interpretation">Interpretation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#limitations">Limitations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#reproducibility">Reproducibility</a></li>
 </ul>
 </li>
@@ -279,16 +264,6 @@ results very close to those reported here.</p>
   </ul></li>
 </ul>
 </div>
-<div id="searchbox" style="display: none" role="search">
-  <h3 id="searchlabel">Quick search</h3>
-    <div class="searchformwrapper">
-    <form class="search" action="search.html" method="get">
-      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
-      <input type="submit" value="Go" />
-    </form>
-    </div>
-</div>
-<script>document.getElementById('searchbox').style.display = "block"</script>
 
 
 
@@ -302,11 +277,11 @@ results very close to those reported here.</p>
       <div class="clearer"></div>
     </div>
     <div class="footer">
-      &copy;2025, Chang Xu / cx272.
+      &#169;2025, Chang Xu / cx272.
       
       |
-      Powered by <a href="http://sphinx-doc.org/">Sphinx 7.2.6</a>
-      &amp; <a href="https://github.com/bitprophet/alabaster">Alabaster 0.7.12</a>
+      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 9.0.4</a>
+      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
       
       |
       <a href="_sources/performance.rst.txt"

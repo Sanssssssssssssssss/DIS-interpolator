@@ -1,48 +1,78 @@
 Performance and Profiling
 =========================
 
-Overview
---------
-
-This section analyses the performance characteristics of the 5D regression
-pipeline implemented in this coursework. The goal is not just to report
-benchmark numbers, but to explain why the system behaves as observed.
-
-We focus on four aspects:
-
-- training-time scaling with dataset size
-- prediction latency
-- process-level memory usage (RSS)
-- regression accuracy and generalisation
-
-All benchmarks are executed offline using the script
-``interpolator/backend/benchmark_perf.py``. The FastAPI service does not need
-to be running during these experiments.
-
-Benchmark setup
----------------
-
-The benchmark script evaluates the model on several dataset sizes created by
-subsampling and duplicating the coursework dataset. For all results reported
-below, the configuration is:
-
-- Dataset sizes: approximately ``N = 1000``, ``5000``, ``10000`` samples
-- Network architecture: hidden layers ``[64, 32, 16]``
-- Optimiser: Adam with learning rate ``1e-3``
-- Max epochs: ``100``
-- Batch size: ``128``
-
-For each dataset size the script:
-
-1. Measures wall-clock **training time** and per-epoch time.
-2. Measures **prediction time** on the test split and per-sample latency.
-3. Computes **RMSE** on train/validation/test and **R²** on the test set.
-4. Records the change in **RSS memory usage** during training and prediction.
-
-Numerical results
+Purpose and scope
 -----------------
 
-A compact summary of the main metrics is shown below.
+This section analyses the performance characteristics of the 5D regression
+pipeline implemented in this coursework. Rather than merely reporting benchmark
+numbers, the goal is to understand **how and why** the system behaves as
+observed, and what this implies for practical use.
+
+The analysis focuses on four questions:
+
+- how training time scales with dataset size,
+- whether prediction latency supports interactive usage,
+- how process-level memory usage behaves as data size increases,
+- how regression accuracy and generalisation improve with more data.
+
+All benchmarks are executed **offline** using
+``interpolator/backend/benchmark_perf.py``. The FastAPI service and frontend are
+not running during these experiments.
+
+Experimental methodology
+------------------------
+
+Metrics
+^^^^^^^
+
+The following metrics are recorded:
+
+- **Training time**: wall-clock time for the full training run and average
+  time per epoch.
+- **Prediction latency**: wall-clock time to predict on the test split and
+  average per-sample latency.
+- **Memory usage**: change in resident set size (RSS) at the process level.
+- **Accuracy**: RMSE and R² evaluated on the test split.
+
+All timing measurements use ``time.perf_counter``. Results are reported as
+**mean ± standard deviation** over repeated runs.
+
+Experimental design
+^^^^^^^^^^^^^^^^^^^
+
+A sweep over dataset size is performed from **N = 1000** to **N = 15000** in
+steps of 1000. Larger datasets are constructed by subsampling and duplicating
+the original coursework dataset using a fixed random seed.
+
+The model configuration is fixed throughout:
+
+- network architecture: hidden layers ``[64, 32, 16]``,
+- optimiser: Adam with learning rate ``1e-3``,
+- batch size: ``128``,
+- maximum epochs: ``100``,
+- device: CPU.
+
+Each dataset size is benchmarked over 5 repeats. For clarity in the main text,
+results for ``N = 1000, 5000, 10000`` are highlighted, while the full sweep is
+used to generate scaling plots.
+
+Results
+-------
+
+Training-time scaling
+^^^^^^^^^^^^^^^^^^^^^
+
+.. figure:: _static/train_time_scaling.png
+   :width: 80%
+   :alt: Training time scaling with dataset size
+
+Training time increases approximately linearly with dataset size across the
+full sweep. When normalised by the number of epochs, the time per epoch also
+grows smoothly with N, indicating that the dominant cost scales with the number
+of samples processed per epoch.
+
+A compact numerical summary for representative dataset sizes is shown below.
 
 .. list-table::
    :header-rows: 1
@@ -50,161 +80,110 @@ A compact summary of the main metrics is shown below.
    * - Dataset size (N)
      - Train time (s)
      - Time / epoch (ms)
-     - Pred time (ms)
-     - Time / sample (µs)
+     - Prediction time (ms)
      - Test RMSE
      - R² (test)
-     - Δmem train (MB)
    * - 1000
-     - 12.9
-     - 128.9
-     - 3.7
-     - 37
-     - 0.121
-     - 0.96
-     - 109
+     - 0.63 ± 0.02
+     - 6.3 ± 0.2
+     - 0.38 ± 0.01
+     - 0.136 ± 0.022
+     - 0.93 ± 0.03
    * - 5000
-     - 6.3
-     - 63
-     - 0.3
-     - 0.6
-     - 0.056
-     - 0.99
-     - 0.6
+     - 2.92 ± 0.07
+     - 29.2 ± 0.7
+     - 0.45 ± 0.01
+     - 0.055 ± 0.007
+     - 0.989 ± 0.003
    * - 10000
-     - 13.3
-     - 133
-     - 0.4
-     - 0.4
-     - 0.041
-     - 0.99
-     - 0.7
+     - 5.78 ± 0.12
+     - 57.8 ± 1.2
+     - 0.57 ± 0.06
+     - 0.037 ± 0.005
+     - 0.995 ± 0.001
 
-For completeness, the raw console output of the benchmark is:
+Prediction latency
+^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
+Prediction latency is consistently sub-millisecond across all tested dataset
+sizes. Small fluctuations between runs are dominated by OS scheduling noise
+rather than algorithmic effects.
 
-   === Benchmark for N = 1000 ===
-   Samples:  1000 | params:   3009 | train:  12.9s (128.9 ms/epoch) | pred:  3.7 ms ( 37 µs/sample)
-     RMSE -> train: 0.087, val: 0.112, test: 0.121, R²(test): 0.96
-     Δmem -> train: 109 MB, pred: 0 MB
+This behaviour is expected: inference consists of a forward pass through the
+trained network, whose cost depends on model size and batch size rather than
+the size of the training dataset. These results support interactive use of the
+*Predict* page in the frontend.
 
-   === Benchmark for N = 5000 ===
-   Samples:  5000 | params:   3009 | train:   6.3s ( 63 ms/epoch)  | pred:  0.3 ms ( 0.6 µs/sample)
-     RMSE -> train: 0.053, val: 0.058, test: 0.056, R²(test): 0.99
-     Δmem -> train: 0.6 MB, pred: 0 MB
+Accuracy scaling and generalisation
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-   === Benchmark for N = 10000 ===
-   Samples: 10000 | params:   3009 | train:  13.3s (133 ms/epoch)  | pred:  0.4 ms ( 0.4 µs/sample)
-     RMSE -> train: 0.036, val: 0.041, test: 0.041, R²(test): 0.99
-     Δmem -> train: 0.7 MB, pred: 0 MB
+.. figure:: _static/accuracy_scaling.png
+   :width: 80%
+   :alt: Accuracy scaling with dataset size
+
+Test RMSE decreases rapidly as dataset size increases and then gradually
+saturates, while test R² approaches 1 for larger N. This trend is consistent
+across repeated runs.
+
+The sharp improvements at small N reflect variance reduction as more data
+become available. At larger dataset sizes, remaining error is increasingly
+dominated by model bias and irreducible noise, leading to diminishing returns.
+
+Interpretation
+--------------
 
 Training-time behaviour
------------------------
+^^^^^^^^^^^^^^^^^^^^^^^
 
-Observed scaling
-^^^^^^^^^^^^^^^^
+The near-linear scaling of training time with dataset size follows directly
+from the fixed model architecture and batch size: each training epoch processes
+O(N) samples, and the cost of forward and backward passes dominates for larger
+datasets.
 
-Training time grows with dataset size, but not in a perfectly linear fashion:
+Minor deviations from perfect linearity are attributable to Python overhead,
+BLAS scheduling, and cache effects, but these are small relative to the overall
+trend.
 
-- going from **N = 1000 → 5000** increases the number of samples by 5×, while
-  training time decreases from 12.9 s to 6.3 s;
-- going from **N = 5000 → 10000** (2× more data) increases training time from
-  6.3 s to 13.3 s (roughly 2.1×).
+Memory usage
+^^^^^^^^^^^^
 
-The per-epoch cost scales much more regularly: about 129 ms/epoch at
-N = 1000 and 133 ms/epoch at N = 10000. The apparent anomalies in total
-training time are therefore dominated by one-off overheads and measurement
-noise for small N.
-
-Underlying causes
-^^^^^^^^^^^^^^^^^
-
-Training time consists of:
-
-- fixed overheads (data loading, initialisation, Python set-up),
-- mildly scaling work (splitting and standardising the data),
-- fully scaling work (forward and backward passes per batch).
-
-For **small N**, fixed overheads and warm-up effects (e.g. importing libraries,
-allocating CUDA/BLAS resources even when running on CPU) represent a large share
-of the total time, which explains why N = 1000 looks disproportionately slow.
-
-For **larger N**, the time is dominated by the actual optimisation work and
-scales roughly with the number of epochs and samples, as reflected by the
-stable ms/epoch values.
+The measured change in RSS during training remains small and does not grow
+linearly with dataset size. This suggests that memory usage is dominated by
+fixed allocations rather than data-dependent growth, and no evidence of memory
+leakage is observed.
 
 Practical implications
 ^^^^^^^^^^^^^^^^^^^^^^
 
-For the dataset sizes relevant to this coursework, training completes within
-seconds to tens of seconds, which is compatible with interactive use through
-the frontend. For substantially larger datasets, training would become the main
-bottleneck and could require reduced epochs, lighter models, or hardware
-acceleration.
+For the dataset sizes relevant to this coursework, training completes within a
+few seconds, while inference latency is effectively instantaneous. The system
+therefore supports interactive use while benefiting from improved accuracy as
+more data become available.
 
-Prediction-time behaviour
--------------------------
+Limitations
+-----------
 
-Prediction latency is essentially negligible compared to training time:
+Several factors should be considered when interpreting these results:
 
-- N = 1000: 3.7 ms total (37 µs/sample)
-- N = 5000: 0.3 ms total (0.6 µs/sample)
-- N = 10000: 0.4 ms total (0.4 µs/sample)
+- timing measurements are subject to OS scheduling and numerical library
+  behaviour on shared CPU resources,
+- larger datasets are constructed by duplicating samples, which does not fully
+  replicate the statistical properties of genuinely new data,
+- RSS-based memory measurements do not capture short-lived peak allocations.
 
-The small variations between runs are dominated by OS scheduling noise rather
-than true algorithmic differences. In all cases, latency is well below the
-threshold of human perception for individual requests, which justifies the
-“instant response” behaviour of the *Predict* page.
-
-Memory usage (RSS)
-------------------
-
-The measured change in resident set size (Δmem) during training is:
-
-- 109 MB for N = 1000
-- ~0.6–0.7 MB for N = 5000 and N = 10000
-
-The relatively large value at N = 1000 reflects process start-up and allocator
-warm-up, whereas the larger datasets are measured after most libraries and
-buffers are already initialised. Crucially, there is **no sign of linear growth**
-with N in the steady state.
-
-These results suggest that:
-
-- the model and data structures are compact,
-- the pipeline does not leak memory across runs,
-- the system is safe to run inside a container with modest memory limits.
-
-Accuracy and generalisation
----------------------------
-
-Accuracy improves with dataset size, as expected:
-
-- **RMSE (test)** decreases from 0.121 (N = 1000) to 0.056 (N = 5000), and
-  further to 0.041 (N = 10000);
-- **R² (test)** increases from 0.96 to 0.99.
-
-The large gain between 1000 and 5000 samples indicates a substantial reduction
-in variance: with more data, the model becomes less sensitive to the exact
-training split. The smaller improvement between 5000 and 10000 samples suggests
-that remaining error is mainly due to model bias and irreducible noise rather
-than lack of data.
-
-Overall, the chosen architecture appears well matched to the difficulty of the
-task: it achieves high R² even on the smallest dataset and approaches
-near-perfect fit for larger N, without obvious instability or overfitting.
+Despite these limitations, the observed trends are consistent and robust across
+repeated runs.
 
 Reproducibility
-----------------
+---------------
 
-The benchmark script writes its results to disk (JSON/CSV and optional plots) so
-that the numbers in this section can be regenerated. The entire experiment can
-be repeated by running:
+All results in this section can be reproduced by rerunning the benchmark script.
+The full sweep used to generate the scaling plots can be executed as:
 
 .. code-block:: bash
 
-   python interpolator/backend/benchmark_perf.py
+   python interpolator/backend/benchmark_perf.py \
+       --quiet --repeats 5 --min-n 1000 --max-n 15000 --step 1000
 
-from the repository root. Using the same seed and configuration should reproduce
-results very close to those reported here.
+The script writes machine-readable artifacts (CSV/JSON) and plots to disk, so
+that the reported tables and figures can be regenerated consistently.

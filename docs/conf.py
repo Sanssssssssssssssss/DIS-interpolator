@@ -39,6 +39,21 @@ autodoc_member_order = "bysource"
 
 autosummary_generate = False # Generate autosummary pages automatically
 autodoc_mock_imports = ["torch", "fastapi", "pydantic"]
+
+# --- Speed up docs builds: avoid importing heavy runtime deps in autodoc ---
+autodoc_mock_imports = [
+    "numpy",
+    "scipy",
+    "pandas",
+    "sklearn",
+    "torch",
+    "torchvision",
+    "fastapi",
+    "pydantic",
+    "uvicorn",
+    "psutil",
+]
+
 templates_path = ['_templates']
 exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
 
