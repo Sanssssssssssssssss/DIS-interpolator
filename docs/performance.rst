@@ -136,6 +136,17 @@ bookkeeping associated with handling more samples, whereas prediction performs
 a relatively small amount of work per call and therefore shows a constant
 Python allocation footprint across N.
 
+.. figure:: _static/pred_tracemalloc_bars.png
+   :width: 85%
+   :alt: Prediction Python memory usage (tracemalloc peak) vs batch size for a fixed trained model
+
+To further probe the prediction phase, the trained model is fixed in 5000 training samples, 
+and vary the prediction batch size :math:`N`. In this setting, the ``tracemalloc`` peak
+increases approximately linearly with :math:`N`, consistent with
+Python-side allocations for constructing the scaled batch and materialising the
+output arrays. The absolute footprint remains small (sub-MB), indicating that
+prediction is lightweight at the Python level even when batch size grows.
+
 
 Accuracy scaling and generalisation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -150,8 +161,10 @@ occur in the low-data regime (up to a few thousand samples), after
 improvements become incremental, consistent with returns from
 additional (and increasingly redundant) training data.
 
+
 Interpretation
 --------------
+
 
 Training-time behaviour
 ^^^^^^^^^^^^^^^^^^^^^^^
@@ -178,7 +191,10 @@ In contrast, the peak Python allocation during prediction remains almost
 constant across dataset sizes, which inference is a forward pass
 through a fixed size network and does not need to store training state for 
 every samples. Overall, these results suggest that memory behaviour is stable for both
-training and interactive inference under the current configuration.
+training and interactive inference under the current configuration. 
+Within the tested range of :math:`N`, we do not observe a clear Python-level
+memory bottleneck, although larger-scale runs could still expose higher memory
+pressure as intermediate arrays and framework overheads grow.
 
 
 Practical implications
