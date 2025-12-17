@@ -115,7 +115,6 @@ To measure coverage for the core code (recommended targets):
    and excludes standalone benchmarking scripts such as ``benchmark_perf.py``, since benchmarks are not executed
    as part of the pytest suite and would otherwise artificially reduce the reported coverage.
 
-
 To generate a browsable HTML coverage report:
 
 .. code-block:: bash
