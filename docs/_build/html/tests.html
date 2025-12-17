@@ -36,78 +36,131 @@
             
   <section id="tests">
 <h1>Tests<a class="headerlink" href="#tests" title="Link to this heading">¶</a></h1>
-<p>The backend ships with a small but comprehensive pytest suite under
-<code class="docutils literal notranslate"><span class="pre">interpolator/backend/tests</span></code>. The tests are designed to cover the complete
-regression pipeline, from raw data loading to model training and the public
-FastAPI endpoints.</p>
+<p>The backend includes a pytest suite under <code class="docutils literal notranslate"><span class="pre">interpolator/backend/tests</span></code>.
+The tests cover both <strong>unit-level logic</strong> (data handling and the model API)
+and an <strong>end-to-end FastAPI workflow</strong> (upload → train → predict).</p>
+<p>A key design choice is that the FastAPI backend maintains a small global
+in-memory state (dataset, splits, model). The test suite therefore resets
+this state between tests to ensure isolation and reproducibility.</p>
 <section id="test-structure">
 <h2>Test structure<a class="headerlink" href="#test-structure" title="Link to this heading">¶</a></h2>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">test_data.py</span></code> - behaviour of <code class="xref py py-mod docutils literal notranslate"><span class="pre">fivedreg.data</span></code></p>
+<li><p><code class="docutils literal notranslate"><span class="pre">test_data.py</span></code> — behaviour of <code class="xref py py-mod docutils literal notranslate"><span class="pre">fivedreg.data</span></code></p>
 <ul>
-<li><p>generates small synthetic datasets on disk in a temporary directory</p></li>
-<li><p>tests loading a valid <code class="docutils literal notranslate"><span class="pre">.pkl</span></code> dataset via <code class="xref py py-func docutils literal notranslate"><span class="pre">load_dataset()</span></code></p></li>
-<li><p>validates input shapes and raises clear errors when keys or dimensions
-are incorrect</p></li>
-<li><p>verifies that <code class="xref py py-func docutils literal notranslate"><span class="pre">split_and_standardize()</span></code> produces consistent
-train/validation/test splits</p></li>
-<li><p>checks that the standardised training features have mean ≈ 0 and variance
-≈ 1 in each dimension</p></li>
-<li><p>ensures invalid split sizes (e.g. <code class="docutils literal notranslate"><span class="pre">val_size</span> <span class="pre">+</span> <span class="pre">test_size</span> <span class="pre">&gt;=</span> <span class="pre">1</span></code>) cause
-a <code class="xref py py-class docutils literal notranslate"><span class="pre">ValueError</span></code></p></li>
+<li><p>creates small synthetic datasets and serialises them to <code class="docutils literal notranslate"><span class="pre">.pkl</span></code> for testing</p></li>
+<li><p>validates that <code class="xref py py-func docutils literal notranslate"><span class="pre">load_dataset()</span></code> accepts multiple dataset containers:</p>
+<ul>
+<li><p>dicts with <code class="docutils literal notranslate"><span class="pre">{&quot;X&quot;,&quot;y&quot;}</span></code></p></li>
+<li><p>dicts with <code class="docutils literal notranslate"><span class="pre">{&quot;data&quot;,&quot;target&quot;}</span></code></p></li>
+<li><p>2-tuples / 2-lists <code class="docutils literal notranslate"><span class="pre">(X,</span> <span class="pre">y)</span></code></p></li>
 </ul>
 </li>
-<li><p><code class="docutils literal notranslate"><span class="pre">test_model.py</span></code> - behaviour of <code class="xref py py-mod docutils literal notranslate"><span class="pre">fivedreg.model</span></code></p>
+<li><p>checks shape validation and error handling:</p>
 <ul>
-<li><p>constructs <code class="xref py py-class docutils literal notranslate"><span class="pre">MLPConfig</span></code> and <code class="xref py py-class docutils literal notranslate"><span class="pre">MLPRegressor</span></code> on a simple
-synthetic linear regression task</p></li>
-<li><p>runs a short training loop and verifies that the loss decreases over
-epochs (last loss &lt; first loss)</p></li>
-<li><p>checks that <code class="xref py py-meth docutils literal notranslate"><span class="pre">MLPRegressor.predict()</span></code> returns outputs with the correct
-shape</p></li>
-<li><p>ensures that calling <code class="docutils literal notranslate"><span class="pre">predict</span></code> before <code class="docutils literal notranslate"><span class="pre">fit</span></code> raises a
-<code class="xref py py-class docutils literal notranslate"><span class="pre">RuntimeError</span></code>, so models cannot be used in an uninitialised state</p></li>
+<li><p>file-not-found handling</p></li>
+<li><p>incorrect keys</p></li>
+<li><p>non-2D feature arrays</p></li>
+<li><p>wrong feature dimension (must be 5)</p></li>
+<li><p>mismatched sample counts between <code class="docutils literal notranslate"><span class="pre">X</span></code> and <code class="docutils literal notranslate"><span class="pre">y</span></code></p></li>
 </ul>
 </li>
-<li><p><code class="docutils literal notranslate"><span class="pre">test_api.py</span></code> - FastAPI integration tests for <code class="xref py py-mod docutils literal notranslate"><span class="pre">backend.main</span></code></p>
+<li><p>verifies missing-value handling:</p>
 <ul>
-<li><p>constructs a <code class="xref py py-class docutils literal notranslate"><span class="pre">fastapi.testclient.TestClient</span></code> around the FastAPI app</p></li>
-<li><p>exercises the <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/health</span></code> endpoint and checks that the JSON payload
-reports overall status and the <code class="docutils literal notranslate"><span class="pre">has_dataset</span></code> / <code class="docutils literal notranslate"><span class="pre">has_model</span></code> flags</p></li>
-<li><p>runs a full in-memory workflow through the HTTP API:</p>
+<li><p>NaN imputation for feature columns</p></li>
+<li><p>NaN imputation for targets</p></li>
+</ul>
+</li>
+<li><p>verifies that <code class="xref py py-func docutils literal notranslate"><span class="pre">split_and_standardize()</span></code>:</p>
+<ul>
+<li><p>returns consistent train/val/test shapes</p></li>
+<li><p>standardises <em>training</em> features to mean ≈ 0 and std ≈ 1 per dimension</p></li>
+<li><p>rejects invalid split fractions (e.g. <code class="docutils literal notranslate"><span class="pre">val_size</span> <span class="pre">+</span> <span class="pre">test_size</span> <span class="pre">&gt;=</span> <span class="pre">1</span></code>)</p></li>
+<li><p>is deterministic given the same <code class="docutils literal notranslate"><span class="pre">random_state</span></code></p></li>
+</ul>
+</li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">test_model.py</span></code> — behaviour of <code class="xref py py-mod docutils literal notranslate"><span class="pre">fivedreg.model</span></code></p>
+<ul>
+<li><p>trains <code class="xref py py-class docutils literal notranslate"><span class="pre">MLPRegressor</span></code> on a small synthetic regression task</p></li>
+<li><p>verifies a sklearn-like interface:</p>
+<ul>
+<li><p><code class="xref py py-meth docutils literal notranslate"><span class="pre">MLPRegressor.fit()</span></code> returns a per-epoch loss history</p></li>
+<li><p><code class="xref py py-meth docutils literal notranslate"><span class="pre">MLPRegressor.predict()</span></code> returns outputs with the correct shape</p></li>
+</ul>
+</li>
+<li><p>checks important safety and edge cases:</p>
+<ul>
+<li><p>calling <code class="docutils literal notranslate"><span class="pre">predict</span></code> before <code class="docutils literal notranslate"><span class="pre">fit</span></code> raises <code class="xref py py-class docutils literal notranslate"><span class="pre">RuntimeError</span></code></p></li>
+<li><p>training updates parameters (weights change after optimisation)</p></li>
+<li><p>both NumPy arrays and torch tensors are accepted as inputs</p></li>
+<li><p>optional overrides (e.g. <code class="docutils literal notranslate"><span class="pre">epochs=...</span></code>) behave as expected</p></li>
+<li><p>boundary cases such as very large batch sizes still run correctly</p></li>
+</ul>
+</li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">test_api.py</span></code> — FastAPI integration tests for <code class="xref py py-mod docutils literal notranslate"><span class="pre">backend.main</span></code></p>
+<ul>
+<li><p>uses <code class="xref py py-class docutils literal notranslate"><span class="pre">fastapi.testclient.TestClient</span></code> to test the HTTP interface</p></li>
+<li><p>checks <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/health</span></code> and validates the <code class="docutils literal notranslate"><span class="pre">has_dataset</span></code> / <code class="docutils literal notranslate"><span class="pre">has_model</span></code> flags</p></li>
+<li><p>tests a full API workflow:</p>
 <ol class="arabic simple">
-<li><p><strong>Upload</strong> - creates a small synthetic dataset in <code class="docutils literal notranslate"><span class="pre">.pkl</span></code> format and
-uploads it via <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/upload</span></code>; verifies status, number of samples,
-and feature dimension.</p></li>
-<li><p><strong>Train</strong> - triggers model training with a small number of epochs via
-<code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/train</span></code>; checks that the backend reports training status,
-sample counts, and RMSE values.</p></li>
-<li><p><strong>Predict</strong> - sends one or more 5D input vectors to <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/predict</span></code>
-and asserts that the response contains the expected number of
-predictions.</p></li>
+<li><p><strong>Upload</strong>: accepts both <code class="docutils literal notranslate"><span class="pre">.pkl</span></code> (preferred) and <code class="docutils literal notranslate"><span class="pre">.npz</span></code> (compatibility),
+and validates response metadata.</p></li>
+<li><p><strong>Train</strong>: starts training via <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/train</span></code> and checks RMSE fields and
+dataset split counts.</p></li>
+<li><p><strong>Predict</strong>: calls <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/predict</span></code> and verifies output length and
+finite numeric predictions.</p></li>
 </ol>
 </li>
+<li><p>tests error paths for robustness:</p>
+<ul>
+<li><p>training without uploading a dataset (HTTP 400)</p></li>
+<li><p>prediction before training (HTTP 400)</p></li>
+<li><p>invalid file extensions / invalid shapes / invalid keys (HTTP 400)</p></li>
+<li><p>invalid request payloads rejected by validation (HTTP 422)</p></li>
+<li><p>invalid prediction input shapes (HTTP 400 / 422)</p></li>
 </ul>
 </li>
 </ul>
-<p>Together, these tests provide both unit-level coverage (data and model logic)
-and end-to-end coverage (upload → train → predict via the API).</p>
+</li>
+</ul>
+<p>Because several tests are parameterised (e.g. multiple file formats and input
+failure cases), the suite contains more than a handful of test items even
+though it is organised into only a few files.</p>
 </section>
 <section id="running-the-tests">
 <h2>Running the tests<a class="headerlink" href="#running-the-tests" title="Link to this heading">¶</a></h2>
-<p>The tests are intended to run from the backend directory in a local Python
-environment.</p>
-<p>From <code class="docutils literal notranslate"><span class="pre">interpolator/backend</span></code>:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>.venv
+<p>Run from the backend directory:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>interpolator/backend
 <span class="nb">source</span><span class="w"> </span>.venv/bin/activate
-pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span>.<span class="o">[</span>tests<span class="o">]</span><span class="w">   </span><span class="c1"># or: pip install -e . pytest httpx</span>
-python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>-s<span class="w"> </span>tests
+python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>-q
 </pre></div>
 </div>
-<p>All datasets used in the tests are generated on the fly and kept small, so the
-suite should complete quickly on a typical development machine. A fully passing
-run indicates that the core data loading, model training, and API workflow are
-functioning as expected.</p>
+<p>To see print output / logs:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>-s
+</pre></div>
+</div>
+</section>
+<section id="coverage">
+<h2>Coverage<a class="headerlink" href="#coverage" title="Link to this heading">¶</a></h2>
+<p>To measure coverage for the core code (recommended targets):</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>pytest-cov
+python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>--cov<span class="o">=</span>fivedreg<span class="w"> </span>--cov<span class="o">=</span>backend.main<span class="w"> </span>--cov-report<span class="o">=</span>term-missing
+</pre></div>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Coverage is intentionally reported for the <em>library and backend code</em> (e.g. <code class="docutils literal notranslate"><span class="pre">fivedreg</span></code> and <code class="docutils literal notranslate"><span class="pre">backend.main</span></code>)
+and excludes standalone benchmarking scripts such as <code class="docutils literal notranslate"><span class="pre">benchmark_perf.py</span></code>, since benchmarks are not executed
+as part of the pytest suite and would otherwise artificially reduce the reported coverage.</p>
+</div>
+<p>To generate a browsable HTML coverage report:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>--cov<span class="o">=</span>fivedreg<span class="w"> </span>--cov<span class="o">=</span>backend.main<span class="w"> </span>--cov-report<span class="o">=</span>html
+xdg-open<span class="w"> </span>htmlcov/index.html
+</pre></div>
+</div>
 </section>
 </section>
 
@@ -144,6 +197,7 @@ functioning as expected.</p>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Tests</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#test-structure">Test structure</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#running-the-tests">Running the tests</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#coverage">Coverage</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="performance.html">Performance and Profiling</a></li>

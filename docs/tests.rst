@@ -1,74 +1,124 @@
 Tests
 =====
 
-The backend ships with a small but comprehensive pytest suite under
-``interpolator/backend/tests``. The tests are designed to cover the complete
-regression pipeline, from raw data loading to model training and the public
-FastAPI endpoints.
+The backend includes a pytest suite under ``interpolator/backend/tests``.
+The tests cover both **unit-level logic** (data handling and the model API)
+and an **end-to-end FastAPI workflow** (upload → train → predict).
+
+A key design choice is that the FastAPI backend maintains a small global
+in-memory state (dataset, splits, model). The test suite therefore resets
+this state between tests to ensure isolation and reproducibility.
 
 Test structure
 --------------
 
-* ``test_data.py`` - behaviour of :mod:`fivedreg.data`
+* ``test_data.py`` — behaviour of :mod:`fivedreg.data`
 
-  * generates small synthetic datasets on disk in a temporary directory
-  * tests loading a valid ``.pkl`` dataset via :func:`load_dataset`
-  * validates input shapes and raises clear errors when keys or dimensions
-    are incorrect
-  * verifies that :func:`split_and_standardize` produces consistent
-    train/validation/test splits
-  * checks that the standardised training features have mean ≈ 0 and variance
-    ≈ 1 in each dimension
-  * ensures invalid split sizes (e.g. ``val_size + test_size >= 1``) cause
-    a :class:`ValueError`
+  * creates small synthetic datasets and serialises them to ``.pkl`` for testing
+  * validates that :func:`load_dataset` accepts multiple dataset containers:
 
-* ``test_model.py`` - behaviour of :mod:`fivedreg.model`
+    - dicts with ``{"X","y"}``
+    - dicts with ``{"data","target"}``
+    - 2-tuples / 2-lists ``(X, y)``
 
-  * constructs :class:`MLPConfig` and :class:`MLPRegressor` on a simple
-    synthetic linear regression task
-  * runs a short training loop and verifies that the loss decreases over
-    epochs (last loss < first loss)
-  * checks that :meth:`MLPRegressor.predict` returns outputs with the correct
-    shape
-  * ensures that calling ``predict`` before ``fit`` raises a
-    :class:`RuntimeError`, so models cannot be used in an uninitialised state
+  * checks shape validation and error handling:
 
-* ``test_api.py`` - FastAPI integration tests for :mod:`backend.main`
+    - file-not-found handling
+    - incorrect keys
+    - non-2D feature arrays
+    - wrong feature dimension (must be 5)
+    - mismatched sample counts between ``X`` and ``y``
 
-  * constructs a :class:`fastapi.testclient.TestClient` around the FastAPI app
-  * exercises the ``GET /health`` endpoint and checks that the JSON payload
-    reports overall status and the ``has_dataset`` / ``has_model`` flags
-  * runs a full in-memory workflow through the HTTP API:
+  * verifies missing-value handling:
 
-    1. **Upload** - creates a small synthetic dataset in ``.pkl`` format and
-       uploads it via ``POST /upload``; verifies status, number of samples,
-       and feature dimension.
-    2. **Train** - triggers model training with a small number of epochs via
-       ``POST /train``; checks that the backend reports training status,
-       sample counts, and RMSE values.
-    3. **Predict** - sends one or more 5D input vectors to ``POST /predict``
-       and asserts that the response contains the expected number of
-       predictions.
+    - NaN imputation for feature columns
+    - NaN imputation for targets
 
-Together, these tests provide both unit-level coverage (data and model logic)
-and end-to-end coverage (upload → train → predict via the API).
+  * verifies that :func:`split_and_standardize`:
+
+    - returns consistent train/val/test shapes
+    - standardises *training* features to mean ≈ 0 and std ≈ 1 per dimension
+    - rejects invalid split fractions (e.g. ``val_size + test_size >= 1``)
+    - is deterministic given the same ``random_state``
+
+* ``test_model.py`` — behaviour of :mod:`fivedreg.model`
+
+  * trains :class:`MLPRegressor` on a small synthetic regression task
+  * verifies a sklearn-like interface:
+
+    - :meth:`MLPRegressor.fit` returns a per-epoch loss history
+    - :meth:`MLPRegressor.predict` returns outputs with the correct shape
+
+  * checks important safety and edge cases:
+
+    - calling ``predict`` before ``fit`` raises :class:`RuntimeError`
+    - training updates parameters (weights change after optimisation)
+    - both NumPy arrays and torch tensors are accepted as inputs
+    - optional overrides (e.g. ``epochs=...``) behave as expected
+    - boundary cases such as very large batch sizes still run correctly
+
+* ``test_api.py`` — FastAPI integration tests for :mod:`backend.main`
+
+  * uses :class:`fastapi.testclient.TestClient` to test the HTTP interface
+  * checks ``GET /health`` and validates the ``has_dataset`` / ``has_model`` flags
+  * tests a full API workflow:
+
+    1. **Upload**: accepts both ``.pkl`` (preferred) and ``.npz`` (compatibility),
+       and validates response metadata.
+    2. **Train**: starts training via ``POST /train`` and checks RMSE fields and
+       dataset split counts.
+    3. **Predict**: calls ``POST /predict`` and verifies output length and
+       finite numeric predictions.
+
+  * tests error paths for robustness:
+
+    - training without uploading a dataset (HTTP 400)
+    - prediction before training (HTTP 400)
+    - invalid file extensions / invalid shapes / invalid keys (HTTP 400)
+    - invalid request payloads rejected by validation (HTTP 422)
+    - invalid prediction input shapes (HTTP 400 / 422)
+
+Because several tests are parameterised (e.g. multiple file formats and input
+failure cases), the suite contains more than a handful of test items even
+though it is organised into only a few files.
 
 Running the tests
 -----------------
 
-The tests are intended to run from the backend directory in a local Python
-environment.
-
-From ``interpolator/backend``:
+Run from the backend directory:
 
 .. code-block:: bash
 
-   python -m venv .venv
+   cd interpolator/backend
    source .venv/bin/activate
-   pip install -e .[tests]   # or: pip install -e . pytest httpx
-   python -m pytest -s tests
+   python -m pytest -q
 
-All datasets used in the tests are generated on the fly and kept small, so the
-suite should complete quickly on a typical development machine. A fully passing
-run indicates that the core data loading, model training, and API workflow are
-functioning as expected.
+To see print output / logs:
+
+.. code-block:: bash
+
+   python -m pytest -s
+
+Coverage
+--------
+
+To measure coverage for the core code (recommended targets):
+
+.. code-block:: bash
+
+   python -m pip install pytest-cov
+   python -m pytest -q --cov=fivedreg --cov=backend.main --cov-report=term-missing
+
+.. note::
+
+   Coverage is intentionally reported for the *library and backend code* (e.g. ``fivedreg`` and ``backend.main``)
+   and excludes standalone benchmarking scripts such as ``benchmark_perf.py``, since benchmarks are not executed
+   as part of the pytest suite and would otherwise artificially reduce the reported coverage.
+
+
+To generate a browsable HTML coverage report:
+
+.. code-block:: bash
+
+   python -m pytest -q --cov=fivedreg --cov=backend.main --cov-report=html
+   xdg-open htmlcov/index.html
