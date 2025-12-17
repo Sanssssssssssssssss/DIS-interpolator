@@ -13,6 +13,7 @@
     <script src="_static/documentation_options.js?v=01f34227"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
     <link rel="next" title="API reference" href="api_reference.html" />
@@ -39,9 +40,7 @@
 <section id="purpose-and-scope">
 <h2>Purpose and scope<a class="headerlink" href="#purpose-and-scope" title="Link to this heading">¶</a></h2>
 <p>This section analyses the performance characteristics of the 5D regression
-pipeline implemented in this coursework. Rather than merely reporting benchmark
-numbers, the goal is to understand <strong>how and why</strong> the system behaves as
-observed, and what this implies for practical use.</p>
+pipeline implemented in this coursework.</p>
 <p>The analysis focuses on four questions:</p>
 <ul class="simple">
 <li><p>how training time scales with dataset size,</p></li>
@@ -63,7 +62,8 @@ not running during these experiments.</p>
 time per epoch.</p></li>
 <li><p><strong>Prediction latency</strong>: wall-clock time to predict on the test split and
 average per-sample latency.</p></li>
-<li><p><strong>Memory usage</strong>: change in resident set size (RSS) at the process level.</p></li>
+<li><p><strong>Memory usage</strong>: peak Python allocations via <code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code> (MB), with RSS used
+only as a coarse process-level reference.</p></li>
 <li><p><strong>Accuracy</strong>: RMSE and R² evaluated on the test split.</p></li>
 </ul>
 <p>All timing measurements use <code class="docutils literal notranslate"><span class="pre">time.perf_counter</span></code>. Results are reported as
@@ -96,9 +96,12 @@ used to generate scaling plots.</p>
 </a>
 </figure>
 <p>Training time increases approximately linearly with dataset size across the
-full sweep. When normalised by the number of epochs, the time per epoch also
-grows smoothly with N, indicating that the dominant cost scales with the number
-of samples processed per epoch.</p>
+full sweep. With the number of epochs fixed, the mean time per epoch grows
+smoothly with N, indicating that the dominant cost is proportional to the
+number of samples processed per epoch (rather than one-off overheads).
+For a fixed epoch count <span class="math notranslate nohighlight">\(E\)</span> and batch size <span class="math notranslate nohighlight">\(B\)</span>, each epoch
+processes approximately <span class="math notranslate nohighlight">\(N/B\)</span> mini-batches. The total training cost is
+therefore <span class="math notranslate nohighlight">\(O(E\,N)\)</span> (linear in <span class="math notranslate nohighlight">\(N\)</span> (i.e. <cite>O(N)</cite> ) for fixed <span class="math notranslate nohighlight">\(E\)</span>).</p>
 <p>A compact numerical summary for representative dataset sizes is shown below.</p>
 <table class="docutils align-default">
 <thead>
@@ -112,38 +115,54 @@ of samples processed per epoch.</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>1000</p></td>
-<td><p>0.63 ± 0.02</p></td>
-<td><p>6.3 ± 0.2</p></td>
-<td><p>0.38 ± 0.01</p></td>
-<td><p>0.136 ± 0.022</p></td>
-<td><p>0.93 ± 0.03</p></td>
+<td><p>1.54 ± 0.10</p></td>
+<td><p>15.4 ± 1.0</p></td>
+<td><p>1.596 ± 0.257</p></td>
+<td><p>0.1414 ± 0.0135</p></td>
+<td><p>0.9209 ± 0.0225</p></td>
 </tr>
 <tr class="row-odd"><td><p>5000</p></td>
-<td><p>2.92 ± 0.07</p></td>
-<td><p>29.2 ± 0.7</p></td>
-<td><p>0.45 ± 0.01</p></td>
-<td><p>0.055 ± 0.007</p></td>
-<td><p>0.989 ± 0.003</p></td>
+<td><p>7.76 ± 0.36</p></td>
+<td><p>77.6 ± 3.6</p></td>
+<td><p>1.635 ± 0.177</p></td>
+<td><p>0.0591 ± 0.0047</p></td>
+<td><p>0.9869 ± 0.0025</p></td>
 </tr>
 <tr class="row-even"><td><p>10000</p></td>
-<td><p>5.78 ± 0.12</p></td>
-<td><p>57.8 ± 1.2</p></td>
-<td><p>0.57 ± 0.06</p></td>
-<td><p>0.037 ± 0.005</p></td>
-<td><p>0.995 ± 0.001</p></td>
+<td><p>15.54 ± 0.83</p></td>
+<td><p>155.4 ± 8.3</p></td>
+<td><p>1.796 ± 0.464</p></td>
+<td><p>0.0398 ± 0.0047</p></td>
+<td><p>0.9943 ± 0.0013</p></td>
 </tr>
 </tbody>
 </table>
 </section>
 <section id="prediction-latency">
 <h3>Prediction latency<a class="headerlink" href="#prediction-latency" title="Link to this heading">¶</a></h3>
-<p>Prediction latency is consistently sub-millisecond across all tested dataset
-sizes. Small fluctuations between runs are dominated by OS scheduling noise
-rather than algorithmic effects.</p>
-<p>This behaviour is expected: inference consists of a forward pass through the
-trained network, whose cost depends on model size and batch size rather than
-the size of the training dataset. These results support interactive use of the
-<em>Predict</em> page in the frontend.</p>
+<p>Prediction latency remains in the low millisecond range (typically around
+1.6–2.5 ms) across all tested dataset sizes. The small fluctuations between
+runs are dominated by OS scheduling noise and Python/BLAS overhead rather than
+algorithmic effects.</p>
+<p>This behaviour is expected, inference consists of a forward pass through a
+fixed-size network, so its cost depends primarily on model size and the number
+of queried samples, not on the size of the training dataset. In practice, this
+latency is low enough to support interactive use of the frontend <em>Predict</em> page.</p>
+</section>
+<section id="memory-usage-scaling">
+<h3>Memory usage scaling<a class="headerlink" href="#memory-usage-scaling" title="Link to this heading">¶</a></h3>
+<figure class="align-default">
+<a class="reference internal image-reference" href="_images/python_memory_scaling.png"><img alt="Python memory scaling (tracemalloc peak) with dataset size" src="_images/python_memory_scaling.png" style="width: 85%;" />
+</a>
+</figure>
+<p>To make memory trends easier to interpret, the peak Python-level is reported
+allocations measured by <code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code> during training and prediction. The
+measured Python peak increases gradually with dataset size during training,
+while remaining nearly constant during prediction.</p>
+<p>The monotonic growth in training reflects larger temporary arrays and
+bookkeeping associated with handling more samples, whereas prediction performs
+a relatively small amount of work per call and therefore shows a constant
+Python allocation footprint across N.</p>
 </section>
 <section id="accuracy-scaling-and-generalisation">
 <h3>Accuracy scaling and generalisation<a class="headerlink" href="#accuracy-scaling-and-generalisation" title="Link to this heading">¶</a></h3>
@@ -152,11 +171,10 @@ the size of the training dataset. These results support interactive use of the
 </a>
 </figure>
 <p>Test RMSE decreases rapidly as dataset size increases and then gradually
-saturates, while test R² approaches 1 for larger N. This trend is consistent
-across repeated runs.</p>
-<p>The sharp improvements at small N reflect variance reduction as more data
-become available. At larger dataset sizes, remaining error is increasingly
-dominated by model bias and irreducible noise, leading to diminishing returns.</p>
+saturates, while test R² approaches 1 for larger N. The most pronounced gains
+occur in the low-data regime (up to a few thousand samples), after
+improvements become incremental, consistent with returns from
+additional (and increasingly redundant) training data.</p>
 </section>
 </section>
 <section id="interpretation">
@@ -164,26 +182,32 @@ dominated by model bias and irreducible noise, leading to diminishing returns.</
 <section id="training-time-behaviour">
 <h3>Training-time behaviour<a class="headerlink" href="#training-time-behaviour" title="Link to this heading">¶</a></h3>
 <p>The near-linear scaling of training time with dataset size follows directly
-from the fixed model architecture and batch size: each training epoch processes
-O(N) samples, and the cost of forward and backward passes dominates for larger
-datasets.</p>
-<p>Minor deviations from perfect linearity are attributable to Python overhead,
-BLAS scheduling, and cache effects, but these are small relative to the overall
-trend.</p>
+from the fixed model architecture, batch size, and epoch count: each epoch
+processes <strong>O(N)</strong> samples, and the forward with backward passes dominate computation
+once initialisation overheads are diminished.</p>
+<p>Minor deviations from perfect linearity are expected in practice due to cache
+effects, Python overhead, and numerical library scheduling, but these do not
+change the overall scaling trend.</p>
 </section>
 <section id="memory-usage">
 <h3>Memory usage<a class="headerlink" href="#memory-usage" title="Link to this heading">¶</a></h3>
-<p>The measured change in RSS during training remains small and does not grow
-linearly with dataset size. This suggests that memory usage is dominated by
-fixed allocations rather than data-dependent growth, and no evidence of memory
-leakage is observed.</p>
+<p>The peak Python allocation reported by <code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code> grows smoothly with
+dataset size during training. This indicates that the training pipeline has
+no abrupt memory spikes and that memory growth is gradual and predictable over
+the tested range of <code class="docutils literal notranslate"><span class="pre">N</span></code>.</p>
+<p>In contrast, the peak Python allocation during prediction remains almost
+constant across dataset sizes, which inference is a forward pass
+through a fixed size network and does not need to store training state for
+every samples. Overall, these results suggest that memory behaviour is stable for both
+training and interactive inference under the current configuration.</p>
 </section>
 <section id="practical-implications">
 <h3>Practical implications<a class="headerlink" href="#practical-implications" title="Link to this heading">¶</a></h3>
-<p>For the dataset sizes relevant to this coursework, training completes within a
-few seconds, while inference latency is effectively instantaneous. The system
-therefore supports interactive use while benefiting from improved accuracy as
-more data become available.</p>
+<p>For dataset sizes relevant to this coursework, training remains comfortably
+within tens of seconds on CPU, while inference latency stays in the
+low-millisecond range. The system therefore supports interactive usage, and the
+main trade-off is between training time and the diminishing accuracy gains
+observed at larger N.</p>
 </section>
 </section>
 <section id="limitations">
@@ -194,7 +218,9 @@ more data become available.</p>
 behaviour on shared CPU resources,</p></li>
 <li><p>larger datasets are constructed by duplicating samples, which does not fully
 replicate the statistical properties of genuinely new data,</p></li>
-<li><p>RSS-based memory measurements do not capture short-lived peak allocations.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code> measures Python allocations only and does not capture native
+memory usage inside NumPy/PyTorch, so it should be interpreted as a proxy for
+Python-level allocation behaviour rather than total process memory.</p></li>
 </ul>
 <p>Despite these limitations, the observed trends are consistent and robust across
 repeated runs.</p>
@@ -209,6 +235,129 @@ The full sweep used to generate the scaling plots can be executed as:</p>
 </div>
 <p>The script writes machine-readable artifacts (CSV/JSON) and plots to disk, so
 that the reported tables and figures can be regenerated consistently.</p>
+</section>
+<section id="appendix-full-benchmark-table">
+<h2>Appendix: Full benchmark table<a class="headerlink" href="#appendix-full-benchmark-table" title="Link to this heading">¶</a></h2>
+<p>The table below reports the full sweep (mean ± std over 5 repeats) used to
+generate the scaling plots.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>N</p></th>
+<th class="head"><p>Train time (s)</p></th>
+<th class="head"><p>Time / epoch (ms)</p></th>
+<th class="head"><p>Pred time (ms)</p></th>
+<th class="head"><p>Test RMSE</p></th>
+<th class="head"><p>Test R²</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1000</p></td>
+<td><p>1.54 ± 0.10</p></td>
+<td><p>15.4 ± 1.0</p></td>
+<td><p>1.596 ± 0.257</p></td>
+<td><p>0.1414 ± 0.0135</p></td>
+<td><p>0.9209 ± 0.0225</p></td>
+</tr>
+<tr class="row-odd"><td><p>2000</p></td>
+<td><p>3.10 ± 0.03</p></td>
+<td><p>31.0 ± 0.3</p></td>
+<td><p>1.791 ± 0.347</p></td>
+<td><p>0.0950 ± 0.0135</p></td>
+<td><p>0.9672 ± 0.0081</p></td>
+</tr>
+<tr class="row-even"><td><p>3000</p></td>
+<td><p>4.57 ± 0.22</p></td>
+<td><p>45.7 ± 2.2</p></td>
+<td><p>1.672 ± 0.217</p></td>
+<td><p>0.0805 ± 0.0118</p></td>
+<td><p>0.9763 ± 0.0078</p></td>
+</tr>
+<tr class="row-odd"><td><p>4000</p></td>
+<td><p>5.85 ± 0.17</p></td>
+<td><p>58.5 ± 1.7</p></td>
+<td><p>2.012 ± 0.617</p></td>
+<td><p>0.0625 ± 0.0111</p></td>
+<td><p>0.9853 ± 0.0049</p></td>
+</tr>
+<tr class="row-even"><td><p>5000</p></td>
+<td><p>7.76 ± 0.36</p></td>
+<td><p>77.6 ± 3.6</p></td>
+<td><p>1.635 ± 0.177</p></td>
+<td><p>0.0591 ± 0.0047</p></td>
+<td><p>0.9869 ± 0.0025</p></td>
+</tr>
+<tr class="row-odd"><td><p>6000</p></td>
+<td><p>9.25 ± 0.30</p></td>
+<td><p>92.5 ± 3.0</p></td>
+<td><p>2.014 ± 0.281</p></td>
+<td><p>0.0544 ± 0.0059</p></td>
+<td><p>0.9892 ± 0.0021</p></td>
+</tr>
+<tr class="row-even"><td><p>7000</p></td>
+<td><p>10.43 ± 0.75</p></td>
+<td><p>104.3 ± 7.5</p></td>
+<td><p>2.551 ± 0.642</p></td>
+<td><p>0.0461 ± 0.0019</p></td>
+<td><p>0.9923 ± 0.0007</p></td>
+</tr>
+<tr class="row-odd"><td><p>8000</p></td>
+<td><p>12.06 ± 0.78</p></td>
+<td><p>120.6 ± 7.8</p></td>
+<td><p>1.967 ± 0.434</p></td>
+<td><p>0.0438 ± 0.0048</p></td>
+<td><p>0.9931 ± 0.0015</p></td>
+</tr>
+<tr class="row-even"><td><p>9000</p></td>
+<td><p>14.00 ± 0.53</p></td>
+<td><p>140.0 ± 5.3</p></td>
+<td><p>2.144 ± 0.445</p></td>
+<td><p>0.0399 ± 0.0073</p></td>
+<td><p>0.9942 ± 0.0019</p></td>
+</tr>
+<tr class="row-odd"><td><p>10000</p></td>
+<td><p>15.54 ± 0.83</p></td>
+<td><p>155.4 ± 8.3</p></td>
+<td><p>1.796 ± 0.464</p></td>
+<td><p>0.0398 ± 0.0047</p></td>
+<td><p>0.9943 ± 0.0013</p></td>
+</tr>
+<tr class="row-even"><td><p>11000</p></td>
+<td><p>16.77 ± 0.72</p></td>
+<td><p>167.7 ± 7.2</p></td>
+<td><p>1.843 ± 0.505</p></td>
+<td><p>0.0401 ± 0.0033</p></td>
+<td><p>0.9943 ± 0.0010</p></td>
+</tr>
+<tr class="row-odd"><td><p>12000</p></td>
+<td><p>17.95 ± 0.54</p></td>
+<td><p>179.5 ± 5.4</p></td>
+<td><p>1.984 ± 0.421</p></td>
+<td><p>0.0356 ± 0.0016</p></td>
+<td><p>0.9954 ± 0.0003</p></td>
+</tr>
+<tr class="row-even"><td><p>13000</p></td>
+<td><p>19.44 ± 0.42</p></td>
+<td><p>194.4 ± 4.2</p></td>
+<td><p>1.971 ± 0.622</p></td>
+<td><p>0.0352 ± 0.0057</p></td>
+<td><p>0.9955 ± 0.0016</p></td>
+</tr>
+<tr class="row-odd"><td><p>14000</p></td>
+<td><p>21.14 ± 0.47</p></td>
+<td><p>211.4 ± 4.7</p></td>
+<td><p>2.116 ± 0.487</p></td>
+<td><p>0.0348 ± 0.0013</p></td>
+<td><p>0.9956 ± 0.0003</p></td>
+</tr>
+<tr class="row-even"><td><p>15000</p></td>
+<td><p>22.42 ± 0.61</p></td>
+<td><p>224.2 ± 6.1</p></td>
+<td><p>1.611 ± 0.179</p></td>
+<td><p>0.0309 ± 0.0035</p></td>
+<td><p>0.9965 ± 0.0009</p></td>
+</tr>
+</tbody>
+</table>
 </section>
 </section>
 
@@ -250,6 +399,7 @@ that the reported tables and figures can be regenerated consistently.</p>
 <li class="toctree-l2"><a class="reference internal" href="#interpretation">Interpretation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#limitations">Limitations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#reproducibility">Reproducibility</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#appendix-full-benchmark-table">Appendix: Full benchmark table</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="api_reference.html">API reference</a></li>

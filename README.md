@@ -4,28 +4,54 @@ This repository implements a small 5-D regression system with:
 
 - a **FastAPI backend** (in `interpolator/backend`)
 - a **Next.js frontend** (in `interpolator/frontend`)
+- a reusable **Python package** (`fivedreg`) for data loading, training, and inference
 - a **pytest test suite** (in `interpolator/backend/tests`)
-- a **Docker / docker-compose** setup to run everything reproducibly.
+- **Sphinx documentation** (in `docs/`, locally buildable HTML)
+- a **benchmarking / profiling script** (in `interpolator/backend/benchmark_perf.py`)
+- root-level **helper scripts** for starting the full stack and building docs
+- a **Docker / Docker Compose** setup to run everything reproducibly
 
 ## Quick start (TL;DR)
 
-1. Install Docker and docker compose v2.
-2. From the root directory of the repository, run:
+Open Docker Desktop, from the repository root `cx272`:
 
-        docker compose up --build
+1. Make the helper scripts executable (first time only):
 
-3. Open in a browser:
+   ```bash
+   chmod +x ./run_stack.sh ./build_docs.sh
+   ```
 
-   - Frontend UI: http://localhost:3000  
-   - Backend API docs (optional): http://localhost:8000/docs
+2. Start the full stack (backend + frontend) with Docker:
+
+   ```bash
+   bash ./run_stack.sh
+   ```
+
+3. Build the HTML documentation locally:
+
+   ```bash
+   bash ./build_docs.sh
+   ```
+
+Then (the script will try to open these automatically after build):
+
+* **Frontend UI (Docker):** `http://localhost:3000`
+  If it doesn’t open automatically, paste the URL into your browser.
+
+* **Documentation (local file):** `docs/_build/html/index.html`
+  If it doesn’t open automatically, open the file manually (double-click), or paste this into your browser address bar:
+  `file:///ABSOLUTE/PATH/TO/docs/_build/html/index.html`
+
+* **Backend API docs (Swagger, Docker):** `http://localhost:8000/docs`
+
 
 ---
 
 ## 1. Requirements
 
-- Python 3.12 (for local backend / tests)
+- Python 3.12 (for building docs / running local backend tests)
 - Node.js 20+ (for local frontend, optional)
-- Docker + docker compose v2 (recommended way to run the full stack)
+- Docker + Docker Compose v2 (recommended way to run the full stack)
 
 ---
 
@@ -34,8 +60,12 @@ This repository implements a small 5-D regression system with:
     .
     ├── docker-compose.yml
     ├── README.md
+    ├── requirements.txt
+    ├── run_stack.sh
+    ├── build_docs.sh
     └── interpolator/
         ├── backend/
+        │   ├── benchmark_perf.py
         │   ├── Dockerfile
         │   ├── pyproject.toml
         │   ├── main.py              # FastAPI app entry point
@@ -88,7 +118,7 @@ This repository implements a small 5-D regression system with:
 
 ## 4. Running with Docker (recommended)
 
-From the **repository root**:
+From the **repository root （cx272）**:
 
     docker compose up --build
 

@@ -1,0 +1,2 @@
+# Core backend package (installs all Python runtime dependencies)
+-e interpolator/backend

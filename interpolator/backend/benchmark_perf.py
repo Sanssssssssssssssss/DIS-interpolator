@@ -6,6 +6,8 @@ import gc
 import json
 import os
 import time
+import threading
+import tracemalloc
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -19,7 +21,9 @@ from fivedreg.model import MLPConfig, MLPRegressor
 
 
 # NOTE: this file lives in interpolator/backend/, so ../data points to interpolator/data/
-DATA_PATH = Path("../data/coursework_dataset.pkl")
+BASE_DIR = Path(__file__).resolve().parent  # .../interpolator/backend
+DATA_PATH = (BASE_DIR / "../data/coursework_dataset.pkl").resolve()
+
 
 
 @dataclass
@@ -41,12 +45,61 @@ class BenchmarkResult:
 
     mem_train_mb: float
     mem_pred_mb: float
+    py_train_mb: float
+    py_pred_mb: float
 
 
 def _current_mem_mb() -> float:
     """Get current process RSS in MB."""
     proc = psutil.Process(os.getpid())
     return proc.memory_info().rss / (1024**2)
+
+def _measure_peaks(fn, *, interval_s: float = 0.005):
+    """
+    Run fn() once and measure peak memory during its execution.
+
+    Returns
+    -------
+    rss_peak_delta_mb : float
+        Peak increase in process RSS (MB) during fn.
+    py_peak_mb : float
+        Peak Python allocation tracked by tracemalloc during fn (MB).
+        Note: does NOT include native allocations (numpy/torch C-heap).
+    out : Any
+        Return value of fn().
+    """
+    proc = psutil.Process(os.getpid())
+
+    # --- RSS baseline/peak via sampling thread ---
+    baseline_rss = proc.memory_info().rss / (1024**2)
+    peak_rss = baseline_rss
+    stop = threading.Event()
+
+    def sampler():
+        nonlocal peak_rss
+        while not stop.is_set():
+            rss = proc.memory_info().rss / (1024**2)
+            if rss > peak_rss:
+                peak_rss = rss
+            stop.wait(interval_s)
+
+    # --- Python peak via tracemalloc (Python allocations only) ---
+    tracemalloc.start()
+    t = threading.Thread(target=sampler, daemon=True)
+    t.start()
+    try:
+        out = fn()
+        _, py_peak_bytes = tracemalloc.get_traced_memory()
+    finally:
+        stop.set()
+        t.join()
+        tracemalloc.stop()
+
+    rss_peak_delta_mb = peak_rss - baseline_rss
+    py_peak_mb = py_peak_bytes / (1024**2)
+    return rss_peak_delta_mb, py_peak_mb, out
+
+
 
 
 def _stabilise_threads() -> None:
@@ -161,31 +214,31 @@ def _run_one(
     _warmup_run(model, splits, n_warm=256)
     model = MLPRegressor(cfg)
 
-    # ---- Training time & memory ----
+
+    # ---- Training time & memory (peak RSS + tracemalloc) ----
     gc.collect()
-    mem_before_train = _current_mem_mb()
     t0 = time.perf_counter()
-    _ = model.fit(splits.X_train, splits.y_train)
+    mem_train_mb, py_train_mb, _ = _measure_peaks(lambda: model.fit(splits.X_train, splits.y_train))
     t1 = time.perf_counter()
-    mem_after_train = _current_mem_mb()
 
     train_time_s = t1 - t0
     time_per_epoch_ms = (train_time_s / max(cfg.max_epochs, 1)) * 1000.0
-    mem_train_mb = mem_after_train - mem_before_train
 
-    # ---- Prediction time & memory ----
+
+
+    # ---- Prediction time & memory (peak RSS + tracemalloc) ----
     n_test = int(splits.X_test.shape[0])
     gc.collect()
-    mem_before_pred = _current_mem_mb()
+
     t2 = time.perf_counter()
-    y_pred_test = model.predict(splits.X_test)
+    mem_pred_mb, py_pred_mb, y_pred_test = _measure_peaks(lambda: model.predict(splits.X_test))
     t3 = time.perf_counter()
-    mem_after_pred = _current_mem_mb()
 
     pred_time_s = t3 - t2
     pred_time_ms = pred_time_s * 1000.0
     pred_time_per_sample_us = (pred_time_s / max(n_test, 1)) * 1e6
-    mem_pred_mb = mem_after_pred - mem_before_pred
+
+
 
     # ---- Metrics ----
     y_pred_train = model.predict(splits.X_train)
@@ -210,6 +263,8 @@ def _run_one(
         n_params=n_params,
         mem_train_mb=mem_train_mb,
         mem_pred_mb=mem_pred_mb,
+        py_train_mb=py_train_mb,
+        py_pred_mb=py_pred_mb,
     )
 
     if not quiet:
@@ -226,8 +281,8 @@ def _run_one(
             f"R²(test): {res.test_r2:.4f}"
         )
         print(
-            f"  Δmem -> train: {res.mem_train_mb:.2f} MB, "
-            f"pred: {res.mem_pred_mb:.2f} MB"
+            f"  Δmem(RSS peak) -> train: {res.mem_train_mb:.4f} MB, pred: {res.mem_pred_mb:.4f} MB | "
+            f"Python peak(tracemalloc) -> train: {res.py_train_mb:.4f} MB, pred: {res.py_pred_mb:.4f} MB"
         )
 
     return res
@@ -255,27 +310,45 @@ def _summarise(results: List[BenchmarkResult]) -> List[Dict[str, float]]:
         pred_mu, pred_sd = mean_std([r.pred_time_ms for r in grp])
         rmse_mu, rmse_sd = mean_std([r.test_rmse for r in grp])
         r2_mu, r2_sd = mean_std([r.test_r2 for r in grp])
-        mem_mu, mem_sd = mean_std([r.mem_train_mb for r in grp])
+
+        mem_train_mu, mem_train_sd = mean_std([r.mem_train_mb for r in grp])
+        mem_pred_mu, mem_pred_sd = mean_std([r.mem_pred_mb for r in grp])
+        py_train_mu, py_train_sd = mean_std([r.py_train_mb for r in grp])
+        py_pred_mu, py_pred_sd = mean_std([r.py_pred_mb for r in grp])
 
         out.append(
             {
                 "n_samples": float(N),
+
                 "train_time_mean_s": train_mu,
                 "train_time_std_s": train_sd,
                 "epoch_time_mean_ms": epoch_mu,
                 "epoch_time_std_ms": epoch_sd,
+
                 "pred_time_mean_ms": pred_mu,
                 "pred_time_std_ms": pred_sd,
+
                 "test_rmse_mean": rmse_mu,
                 "test_rmse_std": rmse_sd,
                 "test_r2_mean": r2_mu,
                 "test_r2_std": r2_sd,
-                "mem_train_mean_mb": mem_mu,
-                "mem_train_std_mb": mem_sd,
+
+                # RSS peak deltas (MB)
+                "mem_train_mean_mb": mem_train_mu,
+                "mem_train_std_mb": mem_train_sd,
+                "mem_pred_mean_mb": mem_pred_mu,
+                "mem_pred_std_mb": mem_pred_sd,
+
+                # tracemalloc peaks (MB) (Python allocations only)
+                "py_train_mean_mb": py_train_mu,
+                "py_train_std_mb": py_train_sd,
+                "py_pred_mean_mb": py_pred_mu,
+                "py_pred_std_mb": py_pred_sd,
             }
         )
 
     return out
+
 
 
 def _write_csv(path: Path, results: List[BenchmarkResult]) -> None:
@@ -296,42 +369,122 @@ def _write_json(path: Path, payload: Dict) -> None:
 
 def _plot_scaling(summary: List[Dict[str, float]], outdir: Path) -> None:
     """
-    Save two simple plots:
+    Save:
     - training time vs N (with error bars)
-    - test RMSE and test R² vs N (with error bars)
+    - accuracy scaling: RMSE + R² (with error bars)
+    - Python peak memory (tracemalloc) vs N as grouped bars (NO error bars)
+    Also saves a combined 2-row subplot figure (time + accuracy).
     """
     import matplotlib.pyplot as plt
+    import numpy as np
+
+    # ---- colours ----
+    C_TRAIN = "tab:blue"     # you asked: train-time back to blue
+    C_RMSE  = "tab:blue"
+    C_R2    = "tab:orange"
+
+    C_MEM_TRAIN = "tab:blue"
+    C_MEM_PRED  = "tab:orange"
 
     N = np.array([d["n_samples"] for d in summary], dtype=float)
 
-    # --- Plot 1: Training time scaling ---
     train_mu = np.array([d["train_time_mean_s"] for d in summary], dtype=float)
     train_sd = np.array([d["train_time_std_s"] for d in summary], dtype=float)
 
-    plt.figure()
-    plt.errorbar(N, train_mu, yerr=train_sd, fmt="o-")
-    plt.xlabel("Dataset size (N)")
-    plt.ylabel("Training time (s)")
-    plt.title("Training time scaling")
-    plt.tight_layout()
-    plt.savefig(outdir / "train_time_scaling.png", dpi=150)
-    plt.close()
-
-    # --- Plot 2: Accuracy scaling (RMSE + R²) ---
     rmse_mu = np.array([d["test_rmse_mean"] for d in summary], dtype=float)
     rmse_sd = np.array([d["test_rmse_std"] for d in summary], dtype=float)
-    r2_mu = np.array([d["test_r2_mean"] for d in summary], dtype=float)
-    r2_sd = np.array([d["test_r2_std"] for d in summary], dtype=float)
+    r2_mu   = np.array([d["test_r2_mean"] for d in summary], dtype=float)
+    r2_sd   = np.array([d["test_r2_std"] for d in summary], dtype=float)
 
-    plt.figure()
-    plt.errorbar(N, rmse_mu, yerr=rmse_sd, fmt="o-", label="Test RMSE")
-    plt.errorbar(N, r2_mu, yerr=r2_sd, fmt="s-", label="Test R²")
-    plt.xlabel("Dataset size (N)")
-    plt.title("Accuracy scaling")
-    plt.legend()
-    plt.tight_layout()
-    plt.savefig(outdir / "accuracy_scaling.png", dpi=150)
-    plt.close()
+    # NEW: python peak memory from tracemalloc (mean only, no error bars)
+    py_train_mu = np.array([d["py_train_mean_mb"] for d in summary], dtype=float)
+    py_pred_mu  = np.array([d["py_pred_mean_mb"] for d in summary], dtype=float)
+
+    # ----------------------------
+    # Plot 1: Train time (separate)
+    # ----------------------------
+    fig, ax = plt.subplots()
+    ax.errorbar(N, train_mu, yerr=train_sd, fmt="o-", color=C_TRAIN, capsize=3)
+    ax.set_xlabel("Dataset size (N)")
+    ax.set_ylabel("Training time (s)")
+    ax.set_title("Training time scaling")
+    ax.grid(True, which="both", alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(outdir / "train_time_scaling.png", dpi=150)
+    plt.close(fig)
+
+    # ----------------------------
+    # Plot 2: Accuracy (separate)
+    # ----------------------------
+    fig, ax1 = plt.subplots()
+
+    h1 = ax1.errorbar(N, rmse_mu, yerr=rmse_sd, fmt="o-", color=C_RMSE, capsize=3)
+    ax1.set_xlabel("Dataset size (N)")
+    ax1.set_ylabel("Test RMSE", color=C_RMSE)
+    ax1.tick_params(axis="y", colors=C_RMSE)
+    ax1.grid(True, which="both", alpha=0.3)
+
+    ax2 = ax1.twinx()
+    h2 = ax2.errorbar(N, r2_mu, yerr=r2_sd, fmt="s-", color=C_R2, capsize=3)
+    ax2.set_ylabel("Test R²", color=C_R2)
+    ax2.tick_params(axis="y", colors=C_R2)
+
+    fig.legend([h1, h2], ["Test RMSE", "Test R²"],
+               loc="upper center", ncol=2, frameon=True, bbox_to_anchor=(0.5, 1.02))
+
+    ax1.set_title("Accuracy scaling")
+    fig.tight_layout(rect=[0, 0, 1, 0.95])
+    fig.savefig(outdir / "accuracy_scaling.png", dpi=150)
+    plt.close(fig)
+
+    # ---------------------------------------------------
+    # Plot 3: Memory scaling (NO error bars) — tracemalloc
+    # ---------------------------------------------------
+    x = np.arange(len(N))
+    width = 0.38
+
+    fig, ax = plt.subplots(figsize=(9.0, 4.8))
+    ax.bar(x - width/2, py_train_mu, width, label="Train (Python peak MB)", color=C_MEM_TRAIN)
+    ax.bar(x + width/2, py_pred_mu,  width, label="Predict (Python peak MB)", color=C_MEM_PRED)
+
+    ax.set_xlabel("Dataset size (N)")
+    ax.set_ylabel("Peak Python allocated memory (MB)")
+    ax.set_title("Python memory scaling (tracemalloc peak)")
+    ax.grid(True, axis="y", alpha=0.3)
+    ax.set_xticks(x)
+    ax.set_xticklabels([str(int(v)) for v in N], rotation=45, ha="right")
+    ax.legend(loc="upper left")
+    fig.tight_layout()
+    fig.savefig(outdir / "python_memory_scaling.png", dpi=150)
+    plt.close(fig)
+
+    # ---------------------------------------
+    # Combined subplot (2 rows): time + acc
+    # ---------------------------------------
+    fig, (ax_t, ax_a) = plt.subplots(2, 1, figsize=(7.5, 7.5), sharex=True)
+
+    ax_t.errorbar(N, train_mu, yerr=train_sd, fmt="o-", color=C_TRAIN, capsize=3)
+    ax_t.set_ylabel("Training time (s)")
+    ax_t.set_title("Scaling benchmark")
+    ax_t.grid(True, which="both", alpha=0.3)
+
+    h1b = ax_a.errorbar(N, rmse_mu, yerr=rmse_sd, fmt="o-", color=C_RMSE, capsize=3)
+    ax_a.set_xlabel("Dataset size (N)")
+    ax_a.set_ylabel("Test RMSE", color=C_RMSE)
+    ax_a.tick_params(axis="y", colors=C_RMSE)
+    ax_a.grid(True, which="both", alpha=0.3)
+
+    ax_r2 = ax_a.twinx()
+    h2b = ax_r2.errorbar(N, r2_mu, yerr=r2_sd, fmt="s-", color=C_R2, capsize=3)
+    ax_r2.set_ylabel("Test R²", color=C_R2)
+    ax_r2.tick_params(axis="y", colors=C_R2)
+
+    fig.legend([h1b, h2b], ["Test RMSE", "Test R²"],
+               loc="upper center", ncol=2, frameon=True, bbox_to_anchor=(0.5, 1.01))
+
+    fig.tight_layout(rect=[0, 0, 1, 0.95])
+    fig.savefig(outdir / "scaling_plots_subplot.png", dpi=150)
+    plt.close(fig)
 
 
 def run_benchmark(

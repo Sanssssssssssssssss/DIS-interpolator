@@ -122,13 +122,16 @@ Troubleshooting
 ---------------
 
 **Port already in use**  
+
 Terminate previous containers or adjust ports in ``docker-compose.yml``.
 
 **docker compose: command not found**  
+
 Install Docker Desktop (Windows/Mac) or install the docker-compose-plugin on Linux.
 
 **Documentation build fails**  
+
 Ensure Sphinx is installed using:  
-``pip install -r requirement.txt``  
+``pip install -r requirements.txt``  
 Also verify that the ``docs/_static`` directory exists if images are used.
 
