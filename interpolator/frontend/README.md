@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CX272 Interpolator Frontend
 
-## Getting Started
+This is the Next.js frontend for the CX272 Interpolator workflow. It provides a small guided UI for uploading a 5D dataset, training the backend model, and requesting predictions.
 
-First, run the development server:
+## Routes
+
+- `/`: project overview and backend status
+- `/upload`: dataset upload flow
+- `/train`: model configuration and training
+- `/predict`: inference form for new 5D inputs
+
+## Local Development
 
 ```bash
+cd interpolator/frontend
+npm install
+echo NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8000 > .env.local
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `http://localhost:3000` after the development server starts.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Environment Variable
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `NEXT_PUBLIC_BACKEND_URL`: backend base URL used by the frontend
 
-## Learn More
+Example `.env.local`:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8000
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Docker
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The recommended way to run the frontend is from the repository root with Docker Compose:
 
-## Deploy on Vercel
+```bash
+docker compose up --build
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+That starts this app on `http://localhost:3000` together with the FastAPI backend.

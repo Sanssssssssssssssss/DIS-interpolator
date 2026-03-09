@@ -5,8 +5,8 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "fivedreg" 
 version = "0.1.0"
-description = "5D regression interpolator backend for the C1 coursework."
-readme = ""
+description = "Reusable 5D regression package and FastAPI backend for the CX272 Interpolator project."
+readme = "README.md"
 requires-python = ">=3.10"
 
 license = { file = "LICENSE" }
@@ -33,7 +33,6 @@ dependencies = [
   "fastapi>=0.115",
   "uvicorn[standard]>=0.30",
   "pydantic>=2.8",
-  "scikit-learn",
   "pytest",
   "httpx",
   "psutil",
@@ -60,5 +59,4 @@ docs = [
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["fivedreg*"]
-
 

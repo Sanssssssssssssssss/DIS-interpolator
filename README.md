@@ -1,197 +1,158 @@
-# CX272 Interpolator Coursework
+# CX272 Interpolator
 
-This repository implements a small 5-D regression system with:
+An end-to-end 5D regression project with a reusable Python package, a FastAPI API, a Next.js frontend, Sphinx documentation, automated tests, and Docker-based deployment.
 
-- a **FastAPI backend** (in `interpolator/backend`)
-- a **Next.js frontend** (in `interpolator/frontend`)
-- a reusable **Python package** (`fivedreg`) for data loading, training, and inference
-- a **pytest test suite** (in `interpolator/backend/tests`)
-- **Sphinx documentation** (in `docs/`, locally buildable HTML)
-- a **benchmarking / profiling script** (in `interpolator/backend/benchmark_perf.py`)
-- root-level **helper scripts** for starting the full stack and building docs
-- a **Docker / Docker Compose** setup to run everything reproducibly
+![CX272 Interpolator home screen](docs/_static/home_page.png)
 
-## Quick start (TL;DR)
+## Highlights
 
-Open Docker Desktop, from the repository root `cx272`:
+- Reusable `fivedreg` package for dataset loading, preprocessing, training, and inference
+- FastAPI backend with `/health`, `/upload`, `/train`, and `/predict` endpoints
+- Next.js frontend with a guided Upload -> Train -> Predict workflow
+- Docker Compose stack for reproducible local startup
+- Sphinx documentation with screenshots, user guide, API reference, and performance notes
+- Pytest suite covering data handling, model behavior, and API integration
+- Benchmark scripts and plots for training time, memory use, and accuracy scaling
 
-1. Make the helper scripts executable (first time only):
+## Architecture
 
-   ```bash
-   chmod +x ./run_stack.sh ./build_docs.sh
-   ```
+```mermaid
+flowchart LR
+    A["5D dataset (.pkl / .npz)"] --> B["Next.js frontend"]
+    B --> C["FastAPI backend"]
+    C --> D["fivedreg package"]
+    D --> E["MLP training"]
+    D --> F["Prediction pipeline"]
+    D --> G["Tests and benchmarks"]
+    D --> H["Sphinx docs"]
+```
 
-2. Start the full stack (backend + frontend) with Docker:
+## Repository Layout
 
-   ```bash
-   bash ./run_stack.sh
-   ```
+```text
+cx272/
+|-- docker-compose.yml
+|-- run_stack.sh
+|-- build_docs.sh
+|-- requirements.txt
+|-- docs/
+|   |-- index.rst
+|   |-- quickstart.rst
+|   |-- installation_deployment.rst
+|   |-- user_guide.rst
+|   |-- performance.rst
+|   `-- _static/
+`-- interpolator/
+    |-- backend/
+    |   |-- main.py
+    |   |-- pyproject.toml
+    |   |-- README.md
+    |   |-- fivedreg/
+    |   `-- tests/
+    |-- frontend/
+    |   |-- src/app/
+    |   |-- package.json
+    |   `-- README.md
+    `-- data/
+        `-- coursework_dataset.pkl
+```
 
-3. Build the HTML documentation locally:
+## Quick Start
 
-   ```bash
-   bash ./build_docs.sh
-   ```
+### Run the full stack with Docker
 
-Then (the script will try to open these automatically after build):
+From the repository root:
 
-* **Frontend UI (Docker):** `http://localhost:3000`
-  If it doesn’t open automatically, paste the URL into your browser.
+```bash
+bash ./run_stack.sh
+# or
+docker compose up --build
+```
 
-* **Documentation (local file):** `docs/_build/html/index.html`
-  If it doesn’t open automatically, open the file manually (double-click), or paste this into your browser address bar:
-  `file:///ABSOLUTE/PATH/TO/docs/_build/html/index.html`
+Services:
 
-* **Backend API docs (Swagger, Docker):** `http://localhost:8000/docs`
+- Frontend: `http://localhost:3000`
+- Backend API docs: `http://localhost:8000/docs`
 
+Stop the stack with:
 
----
+```bash
+docker compose down
+```
 
-## 1. Requirements
+### Build the documentation
 
-- Python 3.12 (for building docs / running local backend tests)
-- Node.js 20+ (for local frontend, optional)
-- Docker + Docker Compose v2 (recommended way to run the full stack)
+```bash
+bash ./build_docs.sh
+```
 
----
+The generated site is written to `docs/_build/html/index.html`.
 
-## 2. Project layout
-
-    .
-    ├── docker-compose.yml
-    ├── README.md
-    ├── requirements.txt
-    ├── run_stack.sh
-    ├── build_docs.sh
-    └── interpolator/
-        ├── backend/
-        │   ├── benchmark_perf.py
-        │   ├── Dockerfile
-        │   ├── pyproject.toml
-        │   ├── main.py              # FastAPI app entry point
-        │   ├── fivedreg/            # core Python package
-        │   │   ├── __init__.py
-        │   │   ├── data.py
-        │   │   ├── model.py
-        │   │   └── main.py
-        │   ├── tests/               # pytest suite
-        │   │   ├── test_api.py
-        │   │   ├── test_data.py
-        │   │   └── test_model.py
-        │   └── data/
-        │       └── coursework_dataset.pkl
-        └── frontend/
-            ├── Dockerfile
-            ├── package.json
-            ├── package-lock.json
-            ├── next.config.ts
-            └── src/app/
-                ├── page.tsx         # home page
-                ├── upload/          # dataset upload UI
-                ├── train/           # training UI
-                └── predict/         # prediction UI
-
----
-
-## 3. Environment variables
-
-### Frontend
-
-- `NEXT_PUBLIC_BACKEND_URL`
-
-  Used by the frontend to contact the backend API.
-
-  - In Docker, it is set automatically in `docker-compose.yml`:
-
-        environment:
-          - NEXT_PUBLIC_BACKEND_URL=http://backend:8000
-
-  - For local development (no Docker), you can optionally create `.env.local`:
-
-        NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8000
+## Local Development
 
 ### Backend
 
-- No additional environment variables are required for the backend in this coursework.
-
----
-
-## 4. Running with Docker (recommended)
-
-From the **repository root （cx272）**:
-
-    docker compose up --build
-
-This will:
-
-- build and start the **backend** on port `8000`
-- build and start the **frontend** on port `3000`
-
-Then open:
-
-- Frontend UI: http://localhost:3000
-- Backend docs: http://localhost:8000/docs
-
-To stop the containers:
-
-    docker compose down
-
-> Note: IPs like `http://172.18.x.x:3000` shown in the container logs are  
-> internal Docker network addresses. From the host machine, always use  
-> `http://localhost:3000` and `http://localhost:8000`.
-
----
-
-## 5. Running tests
-
-From `interpolator/backend` (optionally inside a virtualenv):
-
-    cd interpolator/backend
-
-    python -m venv .venv
-    source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-
-    pip install --upgrade pip
-    pip install -e .           # install backend package
-    pip install pytest         # or pip install -e .[dev] if defined
-
-    pytest tests
-
-All tests in `backend/tests` should pass (API + data + model behaviour).
-
----
-
-## 6. Optional: run without Docker
-
-If you want to run the services manually:
-
-### Backend
-
-    cd interpolator/backend
-    source .venv/bin/activate
-    uvicorn backend.main:app --host 0.0.0.0 --port 8000
+```bash
+cd interpolator/backend
+python -m venv .venv
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+pip install -e .
+uvicorn main:app --host 0.0.0.0 --port 8000
+```
 
 ### Frontend
 
-    cd interpolator/frontend
-    npm install
-    npm run dev
+```bash
+cd interpolator/frontend
+npm install
+echo NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8000 > .env.local
+npm run dev
+```
 
-Then visit http://localhost:3000. Make sure the backend is running on port `8000`.
+## Dataset and Workflow
 
----
+The backend accepts a dataset stored as `.pkl` or `.npz` containing:
 
-## 7. Dataset format and typical workflow
+- `X`: NumPy array with shape `(N, 5)`
+- `y`: NumPy array with shape `(N,)`
 
-The backend expects a 5-D regression dataset saved as a `.pkl` (preferred) or `.npz`
-file containing a dict with:
+Typical usage flow:
 
-- `X`: NumPy array of shape `(N, 5)`
-- `y`: NumPy array of shape `(N,)`
+1. Open `http://localhost:3000`
+2. Upload `interpolator/data/coursework_dataset.pkl`
+3. Configure hyperparameters and train the MLP regressor
+4. Submit new 5D inputs to generate predictions
 
-Typical usage:
+## Documentation, Tests, and Benchmarks
 
-1. Open the frontend at http://localhost:3000.
-2. Go to **Upload** and upload `coursework_dataset.pkl`.
-3. Go to **Train** and click **Start training** (optionally adjust hyperparameters).
-4. Go to **Predict**, enter 5-D inputs, and click **Predict** to see the outputs.
+- Docs source: `docs/`
+- Build docs: `bash ./build_docs.sh`
+- Run backend tests:
+
+```bash
+cd interpolator/backend
+python -m pytest -q
+```
+
+- Run performance benchmark:
+
+```bash
+python interpolator/backend/benchmark_perf.py --quiet --repeats 5 --min-n 1000 --max-n 15000 --step 1000
+```
+
+The current benchmark outputs in `interpolator/backend/performance_outputs/` show a CPU-only training pipeline that stays interactive for inference while scaling training roughly linearly with dataset size.
+
+## Tech Stack
+
+- Python 3.12
+- FastAPI
+- NumPy, scikit-learn, PyTorch
+- Next.js 16, React 19, TypeScript
+- Docker and Docker Compose
+- Sphinx
+- Pytest
+
+## License
+
+MIT. See [LICENSE](LICENSE).

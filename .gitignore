@@ -3,6 +3,20 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Build outputs
+docs/_build/
+interpolator/backend/build/
+interpolator/backend/dist/
+interpolator/frontend/.next/
+interpolator/frontend/node_modules/
+
+# Local environment files
+interpolator/frontend/.env.local
 
 # Misc
 .DS_Store
+Thumbs.db

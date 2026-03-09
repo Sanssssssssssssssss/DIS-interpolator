@@ -1,5 +1,6 @@
 {
-  "name": "frontend",
+  "name": "cx272-interpolator-frontend",
+  "description": "Next.js frontend for the CX272 5D regression interpolator.",
   "version": "0.1.0",
   "private": true,
   "scripts": {
