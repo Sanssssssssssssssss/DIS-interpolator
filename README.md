@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="./docs/media/interpolation.webp" width="100%" alt="A blue wireframe surface illustrates interpolation between samples, with the query point marked in orange.">
+</p>
+
 # CX272 Interpolator
 
 An end-to-end 5D regression project with a reusable Python package, a FastAPI API, a Next.js frontend, Sphinx documentation, automated tests, and Docker-based deployment.
