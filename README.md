@@ -1,12 +1,32 @@
 <p align="center">
+  <img src="./docs/media/wordmark.svg" width="320" alt="">
+</p>
+
+<h1 align="center">CX272 Interpolator</h1>
+
+<p align="center">
   <img src="./docs/media/interpolation.webp" width="100%" alt="A blue wireframe surface illustrates interpolation between samples, with the query point marked in orange.">
 </p>
 
-# CX272 Interpolator
+<p align="center">
+  <strong>Five coordinates in, one prediction out.</strong><br>
+  Upload a dataset, train a neural network and try new points in the browser.
+</p>
 
-An end-to-end 5D regression project with a reusable Python package, a FastAPI API, a Next.js frontend, Sphinx documentation, automated tests, and Docker-based deployment.
+<p align="center">
+  <a href="#quick-start"><strong>Start with Docker</strong></a> &nbsp;·&nbsp; <a href="#dataset-and-workflow">Dataset format</a> &nbsp;·&nbsp; <a href="#documentation-tests-and-benchmarks">Benchmarks</a>
+</p>
 
-![CX272 Interpolator home screen](docs/_static/home_page.png)
+## From training to prediction
+
+<p align="center">
+  <a href="docs/_static/train_page.png"><img src="docs/_static/train_page.png" width="386" alt="Training form with network layers, learning rate and batch size."></a>
+  <a href="docs/_static/predict_page.png"><img src="docs/_static/predict_page.png" width="386" alt="Prediction form with five coordinates per row."></a>
+</p>
+
+Select the hidden layers and learning rate in **Train**. Once training finishes, use **Add another vector** in **Predict** to compare several points in one run.
+
+[See the home screen](docs/_static/home_page.png) · [View the upload form](docs/_static/upload_page.png)
 
 ## Highlights
 
